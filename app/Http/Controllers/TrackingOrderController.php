@@ -14,6 +14,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Collection;
+use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\View\View;
 
 class TrackingOrderController extends Controller
@@ -58,7 +59,7 @@ class TrackingOrderController extends Controller
         }
 
         $today = now()->toDateString();
-        $overdueKoList = KantongOrder::query()
+        $overdueKoRows = KantongOrder::query()
             ->with([
                 'pesananPenjualan:id,pelanggan_id,cabang_id,customer_name',
                 'pesananPenjualan.pelanggan:id,nama',
@@ -94,6 +95,20 @@ class TrackingOrderController extends Controller
             })
             ->filter()
             ->values();
+
+        $overduePerPage = 15;
+        $overdueCurrentPage = LengthAwarePaginator::resolveCurrentPage('overdue_page');
+        $overdueKoList = new LengthAwarePaginator(
+            $overdueKoRows->forPage($overdueCurrentPage, $overduePerPage)->values(),
+            $overdueKoRows->count(),
+            $overduePerPage,
+            $overdueCurrentPage,
+            [
+                'path' => $request->url(),
+                'query' => $request->query(),
+                'pageName' => 'overdue_page',
+            ]
+        );
 
         if (!empty($validated['no_ko'])) {
             $noKo = trim((string) $validated['no_ko']);
