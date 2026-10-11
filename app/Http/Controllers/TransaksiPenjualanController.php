@@ -23,6 +23,7 @@ use App\Models\TemplateHargaItem;
 use App\Models\User;
 use App\Models\VoucherPromosi;
 use App\Services\XlsxExportService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\JsonResponse;
@@ -886,6 +887,18 @@ class TransaksiPenjualanController extends Controller
         $summaryQuery = clone $query;
         $rows = $query->paginate(15)->withQueryString();
 
+        if ($request->boolean('export_pdf')) {
+            $exportRows = (clone $summaryQuery)->orderByDesc('tanggal_booking')->get();
+            $pdf = Pdf::loadView('pdf.laporan-booking', [
+                'rows' => $exportRows,
+                'dateFrom' => $request->input('date_from'),
+                'dateTo' => $request->input('date_to'),
+                'total' => $exportRows->count(),
+            ])->setPaper('a4', 'landscape');
+
+            return $pdf->download('laporan-booking-' . now()->format('Ymd-His') . '.pdf');
+        }
+
         if ($request->boolean('export_xlsx')) {
             $exportRows = (clone $summaryQuery)->orderByDesc('tanggal_booking')->get();
             $rowsXlsx = $exportRows->map(function ($row) {
@@ -1215,6 +1228,7 @@ class TransaksiPenjualanController extends Controller
                     'minimum_pembelian' => (float) $item->minimum_pembelian,
                 ];
             })
+            ->filter(fn ($item) => (float) ($item['diskon_hitung'] ?? 0) > 0)
             ->values();
 
         $diskonOtomatis = DiskonOtomatis::query()
@@ -1672,6 +1686,34 @@ class TransaksiPenjualanController extends Controller
                         if (in_array((string) $pesanan->status_pembayaran, ['CANCELLED', 'VOID'], true)) {
                             $this->archiveKoForReuse($ko, $transactionAt);
                         } else {
+                            if (strtoupper((string) ($validated['promo_sumber'] ?? '')) === 'VOUCHER'
+                                && !empty($validated['promo_kode'])) {
+                                $promoBasis = $pesanan->items()
+                                    ->where('is_void', false)
+                                    ->get()
+                                    ->map(fn ($row) => [
+                                        'jenis_item' => $row->paket_id ? 'PAKET' : 'PRODUK',
+                                        'produk_id' => $row->produk_id,
+                                        'paket_id' => $row->paket_id,
+                                        'qty' => (float) $row->qty,
+                                        'harga' => (float) $row->harga,
+                                        'diskon' => (float) $row->diskon,
+                                        'subtotal' => (float) $row->subtotal,
+                                    ])->all();
+                                $promoBasis = array_merge($promoBasis, $this->buildItemPayload($validated['items'] ?? []));
+                                [, $promoDiskon] = $this->applyPromoToItemPayload(
+                                    $promoBasis,
+                                    'VOUCHER',
+                                    (string) $validated['promo_kode'],
+                                    $transactionAt,
+                                    (int) $validated['cabang_id']
+                                );
+                                if ($promoDiskon <= 0) {
+                                    throw ValidationException::withMessages([
+                                        'promo_kode' => ['Voucher tidak valid untuk item/total KO ini atau diskonnya bernilai nol.'],
+                                    ]);
+                                }
+                            }
                             if (!empty($validated['tanggal_selesai'])) {
                                 $ko->update([
                                     'tanggal_selesai' => $validated['tanggal_selesai'],
@@ -1679,12 +1721,21 @@ class TransaksiPenjualanController extends Controller
                             }
 
                             $hasExistingItemChanges = !empty($validated['existing_items'] ?? []);
-                            if (empty($itemPayload) && !$hasExistingItemChanges && $paidTambahan <= 0) {
+                            $hasPromo = !empty($validated['promo_kode']) && !empty($validated['promo_sumber']);
+                            if (empty($itemPayload) && !$hasExistingItemChanges && $paidTambahan <= 0 && !$hasPromo) {
                                 throw ValidationException::withMessages([
                                     'payments' => ['Untuk KO existing, tambahkan item, ubah/remove qty item existing, atau isi pembayaran untuk pelunasan.'],
                                 ]);
                             }
-                            $netPerubahanOrder = $this->calculateExistingOrderNetChange($pesanan, $validated);
+                            if ($hasPromo && $promoDiskon <= 0) {
+                                throw ValidationException::withMessages([
+                                    'promo_kode' => ['Promo tidak valid untuk transaksi ini atau diskonnya bernilai nol.'],
+                                ]);
+                            }
+                            $diskonSaatIni = max((float) $pesanan->diskon_otomatis, 0);
+                            $diskonTarget = $promoDiskon > 0 ? $promoDiskon : $diskonSaatIni;
+                            $netPerubahanOrder = $this->calculateExistingOrderNetChange($pesanan, $validated)
+                                - ($diskonTarget - $diskonSaatIni);
                             $maxPembayaran = max((float) $pesanan->balance + $netPerubahanOrder, 0);
                             if ($paidTambahan > ($maxPembayaran + 0.00001)) {
                                 throw ValidationException::withMessages([
@@ -1831,7 +1882,8 @@ class TransaksiPenjualanController extends Controller
         $totalTambahan = 0;
         $allowMinusStock = (bool) ($validated['allow_minus_stock'] ?? false);
         // Diskon_otomatis dari promo baru; jika tidak ada promo baru, pertahankan existing
-        $diskonOtomatis = $promoDiskon > 0 ? max($promoDiskon, 0) : (float) $pesanan->diskon_otomatis;
+        $diskonLama = max((float) $pesanan->diskon_otomatis, 0);
+        $diskonOtomatis = $promoDiskon > 0 ? max($promoDiskon, 0) : $diskonLama;
         foreach ($itemPayload as $item) {
             $totalTambahan += (float) $item['subtotal'];
             $itemCabangId = !empty($item['cabang_id']) ? (int) $item['cabang_id'] : (int) $validated['cabang_id'];
@@ -1977,7 +2029,7 @@ class TransaksiPenjualanController extends Controller
             $this->createPayments($validated['payments'] ?? [], (int) $pesanan->id, $currentUserId, $shiftKasirId, $transactionAt);
         }
 
-        $netPerubahanTotal = (float) $totalTambahan - $diskonOtomatis;
+        $netPerubahanTotal = (float) $totalTambahan - ($diskonOtomatis - $diskonLama);
         $totalBaru = max((float) $pesanan->total + $netPerubahanTotal, 0);
         $paidBaru = (float) $pesanan->paid_total + $paidTambahan;
         $balanceBaru = max(0, $totalBaru - $paidBaru);

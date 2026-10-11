@@ -972,7 +972,7 @@
             const existAdj = getExistingItemAdjustments();
             const subtotalLive = calc.subtotal + existAdj.grossDelta;
             const discountLive = calc.diskonItem + existAdj.discountDelta;
-            const promoDisc = getPromoDiscount(calc.netItem);
+            const promoDisc = getPromoDiscount(getPromoBasisTotal());
             const existingDiskonOtomatis = Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0);
             const displayedPromoDisc = selectedPromo ? promoDisc : existingDiskonOtomatis;
 
@@ -1097,6 +1097,13 @@
             if (!selectedPromo) return 0;
             return Math.min(parseFloat(selectedPromo.diskon_hitung || 0), netItem);
         }
+        function getPromoBasisTotal() {
+            const calc = getSubtotals();
+            const adjustments = getExistingItemAdjustments();
+            const savedItemsNet = (koState.order?.items || []).reduce((sum, item) => sum + Math.max(parseFloat(item.subtotal || 0), 0), 0);
+            const savedNet = Math.max(savedItemsNet + adjustments.netDelta, 0);
+            return koState.canAdd ? savedNet + calc.netItem : calc.netItem;
+        }
         function getTotalPaymentAmount() {
             return pendingPayments.reduce((sum, row) => sum + Math.max(parseFloat(row.nominal || 0), 0), 0);
         }
@@ -1163,8 +1170,10 @@
         function getKoPaymentProjection() {
             const calc = getSubtotals();
             const existingAdjustments = getExistingItemAdjustments();
-            const promoDisc = getPromoDiscount(calc.netItem);
-            const totalTambahan = (calc.netItem + existingAdjustments.netDelta) - promoDisc;
+            const promoDisc = getPromoDiscount(getPromoBasisTotal());
+            const savedPromo = Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0);
+            const promoTarget = selectedPromo ? promoDisc : savedPromo;
+            const totalTambahan = (calc.netItem + existingAdjustments.netDelta) - (promoTarget - savedPromo);
             const existingBalance = Math.max(parseFloat(koState.order?.balance || 0), 0);
             const totalPayments = Math.max(getTotalPaymentAmount(), 0);
             const totalTagihan = koState.canAdd
@@ -1230,7 +1239,7 @@
                 .text(statusMeta.label);
             $('#payment-status-note').text(statusMeta.note);
             if (selectedPromo) {
-                $('#promo-selected-text').text(`${selectedPromo.kode} - ${selectedPromo.nama} (${formatRupiah(getPromoDiscount(calc.netItem))})`);
+                $('#promo-selected-text').text(`${selectedPromo.kode} - ${selectedPromo.nama} (${formatRupiah(getPromoDiscount(getPromoBasisTotal()))})`);
             } else {
                 $('#promo-selected-text').text('Belum ada promosi dipilih.');
             }
@@ -1552,12 +1561,27 @@
         }
         function fetchPromosi(callback = null) {
             const calc = getSubtotals();
-            const netItem = Math.max(calc.netItem, 0);
+            const netItem = Math.max(getPromoBasisTotal(), 0);
             const currentPromoCode = selectedPromo ? String(selectedPromo.kode || '') : '';
             const payloadItems = [];
             $('#product-table-body tr').each(function () {
                 if ($(this).find('td[colspan]').length) return;
-                if (isExistingRow(this)) return;
+                if (isExistingRow(this)) {
+                    const $row = $(this);
+                    const qty = Math.max(parseFloat($row.find('.item-qty').val()) || 0, 0);
+                    const existingId = parseInt($row.data('existing-id') || 0, 10);
+                    const savedItem = (koState.order?.items || []).find(item => parseInt(item.id, 10) === existingId);
+                    const itemId = parseInt(savedItem?.paket_id || savedItem?.produk_id || 0, 10);
+                    const itemType = savedItem?.jenis_item || '';
+                    const harga = parseCurrencyInput($row.find('.item-harga').val());
+                    const diskon = Math.max(parseFloat($row.data('original-diskon') || 0) * (qty / Math.max(parseFloat($row.data('original-qty') || 1), 1)), 0);
+                    if (itemId && qty > 0) payloadItems.push({
+                        jenis_item: itemType === 'PAKET' ? 'PAKET' : 'PRODUK',
+                        paket_id: itemType === 'PAKET' ? itemId : null,
+                        qty, harga, diskon
+                    });
+                    return;
+                }
                 const itemId = $(this).data('item-id');
                 const itemType = $(this).data('item-type');
                 const harga = parseCurrencyInput($(this).find('.item-harga').val());
@@ -1828,7 +1852,7 @@
                 booking_time: $('#is_booking').is(':checked') ? $('#booking_time').val() : null,
                 promo_kode: selectedPromo?.kode || null,
                 promo_sumber: selectedPromo?.sumber || null,
-                promo_diskon: getPromoDiscount(getSubtotals().netItem),
+                promo_diskon: getPromoDiscount(getPromoBasisTotal()),
                 allow_minus_stock: allowMinusStock ? 1 : 0,
                 has_price_override: hasOverride ? 1 : 0,
                 authorizer_user_id: priceOverrideAuthorizerId || null,

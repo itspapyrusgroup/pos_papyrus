@@ -46,6 +46,9 @@
             <div class="col-md-2 d-flex align-items-end">
                 <button type="submit" name="export_xlsx" value="1" class="btn btn-success w-100">Export Excel</button>
             </div>
+            <div class="col-md-2 d-flex align-items-end">
+                <button type="submit" name="export_pdf" value="1" class="btn btn-danger w-100">Export PDF</button>
+            </div>
             <div class="col-12">
                 <a href="{{ route('laporan-booking') }}" class="btn btn-outline-secondary">Reset</a>
             </div>
