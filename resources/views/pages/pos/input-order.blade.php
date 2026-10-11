@@ -860,9 +860,13 @@
                                     <div class="card card-body border-0 shadow-none p-2 mb-0 bg-white rounded">
                                         <div class="d-flex justify-content-between align-items-center mb-2 pb-1 border-bottom">
                                             <strong class="small text-primary"><i class="bi bi-boxes me-1"></i> Rincian Item Paket "${item.nama}"</strong>
-                                            <button type="button" class="btn btn-sm btn-outline-primary btn-add-subitem" data-parent-idx="${idx}">
-                                                <i class="bi bi-plus-circle me-1"></i> Tambah Produk
-                                            </button>
+                                            <div class="subitem-search-wrap position-relative" style="width:min(100%, 320px)">
+                                                <div class="input-group input-group-sm">
+                                                    <span class="input-group-text"><i class="bi bi-search"></i></span>
+                                                    <input type="search" class="form-control subitem-search-input" data-parent-idx="${idx}" placeholder="Cari produk untuk paket..." autocomplete="off">
+                                                </div>
+                                                <div class="list-group subitem-search-dropdown d-none position-absolute w-100 shadow" style="top:100%; z-index:1050; max-height:240px; overflow-y:auto"></div>
+                                            </div>
                                         </div>
                                         <div class="table-responsive">
                                             <table class="table table-sm table-bordered mb-0 align-middle" style="width: max-width; overflow-x: scroll;">
@@ -924,74 +928,60 @@
             }
         });
 
-        // Add Subitem to Package
-        $(document).on('click', '.btn-add-subitem', async function () {
-            const parentIdx = $(this).data('parent-idx');
-            if (!cartItems[parentIdx]) return;
-
-            const { value: productQuery } = await Swal.fire({
-                title: 'Cari Produk untuk Paket',
-                input: 'text',
-                inputPlaceholder: 'Ketik nama produk...',
-                showCancelButton: true,
-                confirmButtonText: 'Cari',
-                cancelButtonText: 'Batal'
-            });
-
-            if (!productQuery) return;
-
-            $.ajax({
-                url: SEARCH_PRODUK_URL,
-                data: { q: productQuery, cabang_id: CABANG_ID, sales_mode_id: $('#sales_mode_id').val() },
-                success: function (res) {
-                    const produkOnly = (res || []).filter(r => r.tipe === 'PRODUK');
-                    if (!produkOnly.length) {
-                        Swal.fire('Hasil', 'Tidak ada produk yang cocok.', 'info');
+        $(document).on('input', '.subitem-search-input', function () {
+            const $input = $(this);
+            const $wrap = $input.closest('.subitem-search-wrap');
+            const $dropdown = $wrap.find('.subitem-search-dropdown');
+            const q = $input.val().trim();
+            clearTimeout($input.data('timer'));
+            const previousRequest = $input.data('request');
+            if (previousRequest && previousRequest.readyState !== 4) previousRequest.abort();
+            if (q.length < 2) {
+                $dropdown.addClass('d-none').empty();
+                return;
+            }
+            $dropdown.removeClass('d-none').html('<div class="list-group-item small text-muted">Mencari produk...</div>');
+            const timer = setTimeout(function () {
+                const request = $.get(SEARCH_PRODUK_URL, {
+                    q,
+                    cabang_id: CABANG_ID,
+                    sales_mode_id: $('#sales_mode_id').val()
+                }).done(function (results) {
+                    if ($input.val().trim() !== q) return;
+                    const products = (results || []).filter(item => item.tipe === 'PRODUK');
+                    $wrap.data('products', products);
+                    if (!products.length) {
+                        $dropdown.html('<div class="list-group-item small text-muted">Produk tidak ditemukan.</div>');
                         return;
                     }
+                    $dropdown.html(products.map((product, index) => `
+                        <button type="button" class="list-group-item list-group-item-action subitem-search-result" data-index="${index}">
+                            <span class="fw-semibold">${product.nama}</span>
+                            <small class="text-muted d-block">${product.kode || '-'} · ${formatRupiah(product.harga_default)}</small>
+                        </button>
+                    `).join(''));
+                }).fail(function (xhr) {
+                    if (xhr.statusText !== 'abort') $dropdown.html('<div class="list-group-item small text-danger">Gagal mencari produk.</div>');
+                });
+                $input.data('request', request);
+            }, 250);
+            $input.data('timer', timer);
+        });
 
-                    let optionsHtml = produkOnly.map(p => `<option value="${p.id}" data-nama="${p.nama}" data-kode="${p.kode || ''}">${p.nama} (${p.kode || '-'})</option>`).join('');
-
-                    Swal.fire({
-                        title: 'Pilih Produk & Masukkan Qty',
-                        html: `
-                            <div class="mb-3 text-start">
-                                <label class="form-label small fw-bold">Pilih Produk:</label>
-                                <select id="swal-select-subproduct" class="form-select">${optionsHtml}</select>
-                            </div>
-                            <div class="mb-2 text-start">
-                                <label class="form-label small fw-bold">Jumlah Qty per Paket:</label>
-                                <input type="number" id="swal-subproduct-qty" class="form-control" value="1" min="0.01" step="any">
-                            </div>
-                        `,
-                        showCancelButton: true,
-                        confirmButtonText: 'Tambahkan ke Paket',
-                        preConfirm: () => {
-                            const $sel = $('#swal-select-subproduct option:selected');
-                            const pid = parseInt($sel.val(), 10);
-                            const pnama = $sel.data('nama');
-                            const pkode = $sel.data('kode');
-                            const pqty = parseFloat($('#swal-subproduct-qty').val()) || 1;
-                            return { produk_id: pid, nama: pnama, kode: pkode, qty: pqty };
-                        }
-                    }).then((result) => {
-                        if (result.isConfirmed && result.value) {
-                            syncCartFromDom();
-                            if (!cartItems[parentIdx].custom_paket_items) {
-                                cartItems[parentIdx].custom_paket_items = [];
-                            }
-                            const existingSub = cartItems[parentIdx].custom_paket_items.find(s => s.produk_id === result.value.produk_id);
-                            if (existingSub) {
-                                existingSub.qty += result.value.qty;
-                            } else {
-                                cartItems[parentIdx].custom_paket_items.push(result.value);
-                            }
-                            cartItems[parentIdx].is_customized = true;
-                            renderCart();
-                        }
-                    });
-                }
-            });
+        $(document).on('click', '.subitem-search-result', function () {
+            const $wrap = $(this).closest('.subitem-search-wrap');
+            const product = ($wrap.data('products') || [])[parseInt($(this).data('index'), 10)];
+            const parentIdx = parseInt($wrap.find('.subitem-search-input').data('parent-idx'), 10);
+            if (!product || !cartItems[parentIdx]) return;
+            syncCartFromDom();
+            const subItem = { produk_id: parseInt(product.id, 10), nama: product.nama, kode: product.kode || '', qty: 1 };
+            if (!Array.isArray(cartItems[parentIdx].custom_paket_items)) cartItems[parentIdx].custom_paket_items = [];
+            const existing = cartItems[parentIdx].custom_paket_items.find(item => parseInt(item.produk_id, 10) === subItem.produk_id);
+            if (existing) existing.qty += 1;
+            else cartItems[parentIdx].custom_paket_items.push(subItem);
+            cartItems[parentIdx].is_customized = true;
+            cartItems[parentIdx].expanded = true;
+            renderCart();
         });
 
         $(document).on('click', '.btn-qty-plus', function () {
