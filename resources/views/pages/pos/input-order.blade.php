@@ -249,7 +249,7 @@
                                     <th style="width: 140px;">Branch</th>
                                     <th style="width: 10rem;">Qty</th>
                                     <th style="width: 115px;">Harga</th>
-                                    <th style="width: 105px;">Diskon</th>
+                                    <th style="width: 10rem;">Diskon</th>
                                     <th style="width: 120px;">Subtotal</th>
                                     <th style="width: 150px;">Catatan</th>
                                     <th style="width: 55px;" class="text-center">Aksi</th>
@@ -688,6 +688,7 @@
                 original_harga: parseFloat(itemRaw.harga_default) || 0,
                 qty: 1,
                 diskon: 0,
+                diskon_tipe: 'NOMINAL',
                 cabang_id: CABANG_ID,
                 catatan: '',
                 expanded: false,
@@ -727,6 +728,7 @@
 
                 cartItems[idx].harga = Math.max(parseCurrencyInput(hargaInput.val()), 0);
                 cartItems[idx].diskon = Math.max(parseCurrencyInput(row.find('.input-item-diskon').val()), 0);
+                cartItems[idx].diskon_tipe = row.find('.input-item-diskon-type').val() || 'NOMINAL';
                 cartItems[idx].qty = Math.max(parseInt(row.find('.input-item-qty').val(), 10) || 1, 1);
                 cartItems[idx].cabang_id = parseInt(row.find('.input-item-cabang').val() || CABANG_ID, 10);
                 cartItems[idx].catatan = (row.find('.input-item-catatan').val() || '').trim();
@@ -737,7 +739,7 @@
         function updateItemSubtotalInPlace(idx) {
             if (!cartItems[idx]) return;
             const item = cartItems[idx];
-            const subtotal = Math.max((item.qty * item.harga) - (item.diskon || 0), 0);
+            const subtotal = Math.max((item.qty * item.harga) - getItemDiscountAmount(item), 0);
             const row = $('#cart-body tr').filter(function () {
                 return $(this).find('.input-item-harga[data-index="' + idx + '"]').length > 0;
             });
@@ -751,6 +753,12 @@
                 }
             }
             calculateSummary();
+        }
+
+        function getItemDiscountAmount(item) {
+            const value = Math.max(parseFloat(item.diskon) || 0, 0);
+            const gross = Math.max((parseFloat(item.qty) || 0) * (parseFloat(item.harga) || 0), 0);
+            return Math.min(item.diskon_tipe === 'PERSEN' ? gross * value / 100 : value, gross);
         }
 
         function renderSubitemRowsHtml(items, parentIdx) {
@@ -792,7 +800,8 @@
                 `);
             } else {
                 cartItems.forEach(function (item, idx) {
-                    const subtotal = Math.max((item.qty * item.harga) - (item.diskon || 0), 0);
+                    const diskonNominal = getItemDiscountAmount(item);
+                    const subtotal = Math.max((item.qty * item.harga) - diskonNominal, 0);
                     const isPaket = item.tipe === 'PAKET';
                     const badgeClass = isPaket ? 'bg-primary' : 'bg-success';
                     const hasPriceOverride = Math.abs(item.harga - item.original_harga) > 0.0001;
@@ -836,7 +845,7 @@
                                 <input type="text" class="form-control form-control-sm text-end input-item-harga" data-index="${idx}" value="${formatCurrencyInput(item.harga)}" inputmode="decimal">
                             </td>
                             <td>
-                                <input type="text" class="form-control form-control-sm text-end input-item-diskon" data-index="${idx}" value="${formatCurrencyInput(item.diskon)}" inputmode="decimal">
+                                <div class="input-group input-group-sm"><input type="text" class="form-control text-end input-item-diskon" data-index="${idx}" value="${item.diskon_tipe === 'PERSEN' ? item.diskon : formatCurrencyInput(item.diskon)}" inputmode="decimal"><select class="form-select input-item-diskon-type" data-index="${idx}" style="padding-right: 1rem;"><option value="NOMINAL" ${item.diskon_tipe !== 'PERSEN' ? 'selected' : ''}>Rp</option><option value="PERSEN" ${item.diskon_tipe === 'PERSEN' ? 'selected' : ''}>%</option></select></div>
                             </td>
                             <td class="fw-bold text-end pe-3">
                                 ${formatRupiah(subtotal)}
@@ -897,7 +906,6 @@
 
         // Toggle Paket Collapse
         $(document).on('click', '.btn-toggle-paket-collapse', function () {
-            const idx = $(this).data('index');
             if (cartItems[idx]) {
                 syncCartFromDom();
                 cartItems[idx].expanded = !cartItems[idx].expanded;
@@ -1023,9 +1031,10 @@
 
         // Live formatting while typing in harga/diskon fields
         $(document).on('input', '.input-item-harga, .input-item-diskon', function () {
-            formatRupiahLive(this);
-            // Update data and subtotal in-place
             const idx = $(this).data('index');
+            const isPercent = cartItems[idx]?.diskon_tipe === 'PERSEN';
+            if (!isPercent || $(this).hasClass('input-item-harga')) formatRupiahLive(this);
+            // Update data and subtotal in-place
             if (cartItems[idx]) {
                 if ($(this).hasClass('input-item-harga')) {
                     cartItems[idx].harga = Math.max(parseCurrencyInput($(this).val()), 0);
@@ -1066,10 +1075,23 @@
                     cartItems[idx].diskon = Math.max(parseCurrencyInput($(this).val()), 0);
                 }
                 // Apply clean format
-                this.value = formatCurrencyInput($(this).hasClass('input-item-harga') ? cartItems[idx].harga : cartItems[idx].diskon);
+                this.value = $(this).hasClass('input-item-harga') || cartItems[idx].diskon_tipe !== 'PERSEN'
+                    ? formatCurrencyInput($(this).hasClass('input-item-harga') ? cartItems[idx].harga : cartItems[idx].diskon)
+                    : String(cartItems[idx].diskon);
                 updateItemSubtotalInPlace(idx);
                 fetchPromotions();
             }
+        });
+
+        $(document).on('change', '.input-item-diskon-type', function () {
+            const idx = $(this).data('index');
+            if (!cartItems[idx]) return;
+            const input = $('.input-item-diskon[data-index="' + idx + '"]');
+            cartItems[idx].diskon = Math.max(parseCurrencyInput(input.val()), 0);
+            cartItems[idx].diskon_tipe = $(this).val();
+            input.val(cartItems[idx].diskon_tipe === 'PERSEN' ? String(cartItems[idx].diskon) : formatCurrencyInput(cartItems[idx].diskon));
+            updateItemSubtotalInPlace(idx);
+            fetchPromotions();
         });
 
         $(document).on('change', '.input-item-cabang', function () {
@@ -1099,7 +1121,7 @@
         function calculateSummary() {
             let subtotal = 0;
             cartItems.forEach(function (item) {
-                const itemSubtotal = Math.max((item.qty * item.harga) - (item.diskon || 0), 0);
+                const itemSubtotal = Math.max((item.qty * item.harga) - getItemDiscountAmount(item), 0);
                 subtotal += itemSubtotal;
             });
 
@@ -1129,7 +1151,8 @@
             promoDebounce = setTimeout(function () {
                 let subtotal = 0;
                 const itemsPayload = cartItems.map(function (i) {
-                    const itemSub = Math.max((i.qty * i.harga) - (i.diskon || 0), 0);
+                    const diskonNominal = getItemDiscountAmount(i);
+                    const itemSub = Math.max((i.qty * i.harga) - diskonNominal, 0);
                     subtotal += itemSub;
                     return {
                         jenis_item: i.tipe,
@@ -1137,7 +1160,7 @@
                         produk_id: i.tipe === 'PRODUK' ? i.id : null,
                         qty: i.qty,
                         harga: i.harga,
-                        diskon: i.diskon || 0
+                        diskon: diskonNominal
                     };
                 });
 
@@ -1400,7 +1423,7 @@
                     custom_paket_items: item.tipe === 'PAKET' && item.custom_paket_items ? item.custom_paket_items : null,
                     qty: item.qty,
                     harga: item.harga,
-                    diskon: item.diskon || 0,
+                    diskon: getItemDiscountAmount(item),
                     cabang_id: item.cabang_id || CABANG_ID,
                     catatan: item.catatan || null
                 };

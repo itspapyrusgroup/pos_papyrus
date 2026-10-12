@@ -280,7 +280,7 @@
                                     <th style="width: 140px;">Branch</th>
                                     <th style="width: 115px;">Harga</th>
                                     <th style="width: 7rem;">Qty</th>
-                                    <th style="width: 105px;">Diskon</th>
+                                    <th style="width: 10rem;">Diskon</th>
                                     <th style="width: 120px;">Subtotal</th>
                                     <th style="width: 150px;">Catatan</th>
                                     <th style="width: 55px;" class="text-center">Aksi</th>
@@ -702,11 +702,7 @@
             $('#product-table-body tr').each(function () {
                 if ($(this).find('td[colspan]').length || isExistingRow(this)) return;
                 const $row = $(this);
-                const currentDiscount = parseCurrencyInput($row.find('.item-diskon').val());
-                const promoDiscount = parseFloat($row.attr('data-promo-discount') || '0') || 0;
-                const manualDiscount = Math.max(currentDiscount - promoDiscount, 0);
                 $row.attr('data-promo-discount', '0');
-                $row.find('.item-diskon').val(formatCurrencyInput(manualDiscount));
                 updateRowSubtotal($row);
             });
         }
@@ -735,7 +731,7 @@
 
                 const harga = parseCurrencyInput($row.find('.item-harga').val());
                 const qty = parseFloat($row.find('.item-qty').val()) || 0;
-                const manualDiscount = parseCurrencyInput($row.find('.item-diskon').val());
+                const manualDiscount = getManualRowDiscount($row);
                 const rowNet = Math.max((harga * qty) - manualDiscount, 0);
                 if (rowNet <= 0) return;
                 eligibleRows.push({ row: $row, rowNet, manualDiscount });
@@ -756,7 +752,6 @@
                 remaining -= allocation;
 
                 item.row.attr('data-promo-discount', String(allocation));
-                item.row.find('.item-diskon').val(formatCurrencyInput(item.manualDiscount + allocation));
                 updateRowSubtotal(item.row);
             });
         }
@@ -764,6 +759,17 @@
         function formatRupiah(v) {
             const n = parseFloat(v || 0);
             return 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+        }
+        function getManualRowDiscount(row) {
+            const $row = $(row);
+            const value = Math.max(parseCurrencyInput($row.find('.item-diskon').val()), 0);
+            const gross = Math.max(parseCurrencyInput($row.find('.item-harga').val()) * (parseFloat($row.find('.item-qty').val()) || 0), 0);
+            return Math.min($row.find('.item-diskon-type').val() === 'PERSEN' ? gross * value / 100 : value, gross);
+        }
+        function getRowDiscount(row) {
+            const $row = $(row);
+            const gross = Math.max(parseCurrencyInput($row.find('.item-harga').val()) * (parseFloat($row.find('.item-qty').val()) || 0), 0);
+            return Math.min(getManualRowDiscount($row) + Math.max(parseFloat($row.attr('data-promo-discount') || '0') || 0, 0), gross);
         }
         function parseCurrencyInput(value) {
             if (typeof value === 'number') return Number.isFinite(value) ? value : 0;
@@ -926,7 +932,7 @@
                 const nama = $row.find('.fw-semibold').first().text() || '-';
                 const harga = parseCurrencyInput($row.find('.item-harga').val());
                 const qty = parseFloat($row.find('.item-qty').val()) || 0;
-                const diskon = parseCurrencyInput($row.find('.item-diskon').val());
+                const diskon = getRowDiscount($row);
                 const subtotal = Math.max((harga * qty) - diskon, 0);
 
                 let branchText = '-';
@@ -1026,7 +1032,7 @@
                 if (isExistingRow(this)) return;
                 const h = parseCurrencyInput($(this).find('.item-harga').val());
                 const q = parseFloat($(this).find('.item-qty').val()) || 0;
-                const d = parseCurrencyInput($(this).find('.item-diskon').val());
+                const d = getRowDiscount(this);
                 const promoD = parseFloat($(this).attr('data-promo-discount') || '0') || 0;
                 subtotal += (h * q);
                 diskonItem += Math.max(d - promoD, 0);
@@ -1089,7 +1095,7 @@
             const dText = tr.find('.item-diskon').val() || '0';
             const harga = parseCurrencyInput(hText);
             const qty = parseFloat(qText.replace(/\./g, '').replace(/,/g, '.')) || 0;
-            const diskon = parseCurrencyInput(dText);
+            const diskon = getRowDiscount(tr);
             const newSub = Math.max((harga * qty) - diskon, 0);
             tr.find('.item-subtotal').text(formatRupiah(newSub));
         }
@@ -1425,7 +1431,7 @@
                     </td>
                     <td><input class="form-control form-control-sm text-end item-harga" type="text" inputmode="decimal" value="${formatCurrencyInput(item.harga_default)}"></td>
                     <td><input class="form-control form-control-sm text-center item-qty" type="number" min="1" step="1" inputmode="numeric" value="1"></td>
-                    <td><input class="form-control form-control-sm text-end item-diskon" type="text" inputmode="decimal" value="0"></td>
+                    <td><div class="input-group input-group-sm"><input class="form-control text-end item-diskon" type="text" inputmode="decimal" value="0"><select class="form-select item-diskon-type" style="padding-right: 1rem;"><option value="NOMINAL">Rp</option><option value="PERSEN">%</option></select></div></td>
                     <td class="item-subtotal text-end fw-bold">${formatRupiah(item.harga_default)}</td>
                     <td><input class="form-control form-control-sm item-catatan" type="text" placeholder="Catatan item..." maxlength="255"></td>
                     <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-item" title="Hapus"><i class="bi bi-trash"></i></button></td>
@@ -1590,9 +1596,7 @@
                 const itemType = $(this).data('item-type');
                 const harga = parseCurrencyInput($(this).find('.item-harga').val());
                 const qty = parseFloat($(this).find('.item-qty').val()) || 0;
-                const diskonInput = parseCurrencyInput($(this).find('.item-diskon').val());
-                const promoDiskonBaris = parseFloat($(this).attr('data-promo-discount') || '0') || 0;
-                const diskon = Math.max(diskonInput - promoDiskonBaris, 0);
+                const diskon = getManualRowDiscount(this);
                 if (!itemId || qty <= 0) return;
                 payloadItems.push({
                     jenis_item: itemType === 'PAKET' ? 'PAKET' : 'PRODUK',
@@ -1769,9 +1773,7 @@
                 const itemType = $(this).data('item-type');
                 const harga = parseCurrencyInput($(this).find('.item-harga').val());
                 const qty = parseFloat($(this).find('.item-qty').val()) || 0;
-                const diskonInput = parseCurrencyInput($(this).find('.item-diskon').val());
-                const promoDiskonBaris = parseFloat($(this).attr('data-promo-discount') || '0') || 0;
-                const diskon = Math.max(diskonInput - promoDiskonBaris, 0);
+                const diskon = getManualRowDiscount(this);
                 if (!itemId || qty <= 0) return;
 
                 let customItems = null;
@@ -2441,7 +2443,7 @@
                     const minQty = isExistingRow(tr) ? 0 : 1;
                     this.value = sanitizeIntegerInput(this.value, minQty);
                 } else if ($(this).hasClass('item-harga') || $(this).hasClass('item-diskon')) {
-                    formatRupiahLive(this);
+                    if (!$(this).hasClass('item-diskon') || $(this).closest('tr').find('.item-diskon-type').val() !== 'PERSEN') formatRupiahLive(this);
                 }
 
                 if ($(this).hasClass('item-harga')) {
@@ -2461,6 +2463,15 @@
                     updateRowSubtotal(tr);
                 }
 
+                refreshSummary();
+                fetchPromosi();
+            });
+            $(document).on('change', '.item-diskon-type', function () {
+                const row = $(this).closest('tr');
+                const input = row.find('.item-diskon');
+                const value = parseCurrencyInput(input.val());
+                input.val($(this).val() === 'PERSEN' ? String(value) : formatCurrencyInput(value));
+                updateRowSubtotal(row);
                 refreshSummary();
                 fetchPromosi();
             });
