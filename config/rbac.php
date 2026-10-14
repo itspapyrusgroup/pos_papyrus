@@ -184,6 +184,7 @@ return [
         'input-antrian.enqueue' => 'pos.antrian.view',
         'input-antrian.reorder' => 'pos.antrian.view',
         'input-antrian.delete' => 'pos.antrian.view',
+        'input-antrian.siap' => 'pos.antrian.view',
         'input-order' => 'pos.input_order.read',
         'input-order.produk-cari' => 'pos.input_order.read',
         'input-order.cek-ko' => 'pos.input_order.read',
