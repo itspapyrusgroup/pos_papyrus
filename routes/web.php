@@ -117,6 +117,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan-penjualan', [TransaksiPenjualanController::class, 'laporan'])->name('laporan-penjualan');
         Route::get('/laporan-penjualan-paket', [TransaksiPenjualanController::class, 'laporanPaket'])->name('laporan-penjualan-paket');
         Route::get('/laporan-penjualan-barang-jasa', [TransaksiPenjualanController::class, 'laporanBarangJasa'])->name('laporan-penjualan-barang-jasa');
+        Route::get('/laporan-rekap-barang-jasa', [TransaksiPenjualanController::class, 'laporanRekapBarangJasa'])->name('laporan-rekap-barang-jasa');
         Route::get('/pos/generate-otp-void', [PenjualanVoidController::class, 'index'])->name('pos.void-otp');
         Route::get('/pos/generate-otp-void/cari-order', [PenjualanVoidController::class, 'cariOrder'])->name('pos.void-otp.cari-order');
         Route::post('/pos/generate-otp-void/generate', [PenjualanVoidController::class, 'generateOtp'])->name('pos.void-otp.generate');

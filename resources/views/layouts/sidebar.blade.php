@@ -68,6 +68,7 @@
     ['konfigurasi.studio.view', 'konfigurasi.studio'],
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
+    ['finance.metode_pembayaran.view', 'metode-pembayaran'],
     ['paket.master.read', 'paket.list'],
     ['paket.kategori.read', 'paket.kategori'],
     ['paket.addon.read', 'paket.addon'],
@@ -98,6 +99,7 @@
     ['konfigurasi.studio.view', 'konfigurasi.studio'],
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
+    ['finance.metode_pembayaran.view', 'metode-pembayaran'],
   ]);
 
   $showPaket = $canAnyRoute([
@@ -285,7 +287,7 @@
         <li class="menu-label">Master</li>
 
         @if($showKonfigurasi)
-          <li class="{{ request()->is('konfigurasi*') ? 'mm-active' : '' }}">
+          <li class="{{ request()->is('konfigurasi*') || request()->is('metode-pembayaran') ? 'mm-active' : '' }}">
             <a class="has-arrow" href="javascript:;">
               <div class="parent-icon"><i class="bi bi-gear"></i></div>
               <div class="menu-title">Konfigurasi</div>
@@ -329,6 +331,11 @@
               @if($canRoute('konfigurasi.role_user.read', 'konfigurasi.role-karyawan'))
                 <li class="{{ request()->is('konfigurasi/role-karyawan') ? 'mm-active' : '' }}">
                   <a href="{{ route('konfigurasi.role-karyawan') }}"><i class="bi bi-circle"></i>&nbsp;Role Karyawan</a>
+                </li>
+              @endif
+              @if($canRoute('finance.metode_pembayaran.view', 'metode-pembayaran'))
+                <li class="{{ request()->is('metode-pembayaran') ? 'mm-active' : '' }}">
+                  <a href="{{ route('metode-pembayaran') }}"><i class="bi bi-circle"></i>&nbsp;Metode Pembayaran</a>
                 </li>
               @endif
             </ul>
@@ -528,14 +535,6 @@
           </li>
         @endif
 
-        @if($canRoute('finance.metode_pembayaran.view', 'metode-pembayaran'))
-          <li class="{{ request()->is('metode-pembayaran') ? 'mm-active' : '' }}">
-            <a href="{{ route('metode-pembayaran') }}">
-              <div class="parent-icon"><i class="bi bi-credit-card"></i></div>
-              <div class="menu-title">Metode Pembayaran</div>
-            </a>
-          </li>
-        @endif
       @endif
 
       @if($showProduksi)

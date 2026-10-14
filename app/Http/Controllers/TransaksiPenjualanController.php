@@ -88,8 +88,10 @@ class TransaksiPenjualanController extends Controller
         return view('pages.pos.transaksi-penjualan', [
             'metodePembayaran' => MetodePembayaran::query()
                 ->where('status', true)
-                ->whereHas('cabang', function ($q) use ($cabangDefaultId) {
-                    $q->where('cabang.id', $cabangDefaultId);
+                ->where(function ($q) use ($cabangDefaultId) {
+                    $q->whereHas('cabang', function ($cabangQuery) use ($cabangDefaultId) {
+                        $cabangQuery->where('cabang.id', $cabangDefaultId);
+                    })->orWhereDoesntHave('cabang');
                 })
                 ->orderBy('nama')
                 ->get(['id', 'kode', 'nama']),
@@ -812,7 +814,6 @@ class TransaksiPenjualanController extends Controller
 
         $summaryQuery = clone $query;
         $rows = $query->paginate(15)->withQueryString();
-
         if ($request->boolean('export_xlsx')) {
             $exportRows = (clone $summaryQuery)->orderByDesc('id')->get();
             $rowsXlsx = $exportRows->map(function ($row) {
@@ -846,6 +847,64 @@ class TransaksiPenjualanController extends Controller
                 'count' => (clone $summaryQuery)->count(),
                 'qty' => (float) (clone $summaryQuery)->sum('qty'),
                 'subtotal' => (float) (clone $summaryQuery)->sum('subtotal'),
+            ],
+        ]);
+    }
+
+    public function laporanRekapBarangJasa(Request $request)
+    {
+        $cabangId = $this->resolveCabangFilter($request);
+        $allowedCabangIds = $this->accessibleCabangIds();
+
+        $query = PesananPenjualanItem::query()
+            ->with(['produk.satuan'])
+            ->where('is_void', false)
+            ->whereNull('paket_id')
+            ->whereNotNull('produk_id');
+
+        if (!empty($allowedCabangIds)) {
+            $query->whereIn('cabang_id', $allowedCabangIds);
+        }
+        if ($request->filled('date_from') || $request->filled('date_to')) {
+            $query->whereHas('pesananPenjualan', function ($q) use ($request) {
+                if ($request->filled('date_from')) {
+                    $q->whereDate('created_at', '>=', $request->input('date_from'));
+                }
+                if ($request->filled('date_to')) {
+                    $q->whereDate('created_at', '<=', $request->input('date_to'));
+                }
+            });
+        }
+        if ($cabangId) {
+            $query->where('cabang_id', $cabangId);
+        }
+        if ($request->filled('no_ko')) {
+            $keyword = trim((string) $request->input('no_ko'));
+            $query->whereHas('pesananPenjualan.kantongOrder', function ($q) use ($keyword) {
+                $q->where('nomor_ko', 'like', '%' . $keyword . '%');
+            });
+        }
+        if ($request->filled('produk')) {
+            $keyword = trim((string) $request->input('produk'));
+            $query->whereHas('produk', function ($q) use ($keyword) {
+                $q->where('nama', 'like', '%' . $keyword . '%')
+                    ->orWhere('kode', 'like', '%' . $keyword . '%');
+            });
+        }
+
+        $rekapRows = (clone $query)
+            ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw('SUM(subtotal) as total_subtotal'), DB::raw('COUNT(*) as jumlah_transaksi'))
+            ->groupBy('produk_id')
+            ->orderByDesc('total_qty')
+            ->get();
+
+        return view('pages.pos.laporan-rekap-barang-jasa', [
+            'rekapRows' => $rekapRows,
+            'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
+            'summary' => [
+                'produk' => $rekapRows->count(),
+                'qty' => (float) $rekapRows->sum('total_qty'),
+                'subtotal' => (float) $rekapRows->sum('total_subtotal'),
             ],
         ]);
     }
@@ -1091,6 +1150,10 @@ class TransaksiPenjualanController extends Controller
                     'id' => $order->id,
                     'nomor_ko' => $ko->nomor_ko,
                     'tanggal_selesai' => $ko->tanggal_selesai?->format('Y-m-d'),
+                    'booking' => BookingStudio::query()
+                        ->where('pesanan_penjualan_id', $order->id)
+                        ->latest('id')
+                        ->first(['tanggal_booking']),
                     'nomor_so' => $order->nomor_so,
                     'status_pembayaran' => $order->status_pembayaran,
                     'total' => (float) $order->total,
@@ -1464,8 +1527,10 @@ class TransaksiPenjualanController extends Controller
 
         $allowedMetodePembayaranIds = MetodePembayaran::query()
             ->where('status', true)
-            ->whereHas('cabang', function ($q) use ($validated) {
-                $q->where('cabang.id', (int) $validated['cabang_id']);
+            ->where(function ($q) use ($validated) {
+                $q->whereHas('cabang', function ($cabangQuery) use ($validated) {
+                    $cabangQuery->where('cabang.id', (int) $validated['cabang_id']);
+                })->orWhereDoesntHave('cabang');
             })
             ->pluck('metode_pembayaran.id')
             ->map(fn($id) => (int) $id)
@@ -1718,6 +1783,22 @@ class TransaksiPenjualanController extends Controller
                                 $ko->update([
                                     'tanggal_selesai' => $validated['tanggal_selesai'],
                                 ]);
+                            }
+
+                            if ((bool) ($validated['is_booking'] ?? false)) {
+                                $bookingDate = trim((string) ($validated['booking_date'] ?? ''));
+                                $bookingTime = trim((string) ($validated['booking_time'] ?? ''));
+                                $tanggalBooking = Carbon::createFromFormat('Y-m-d H:i', $bookingDate . ' ' . $bookingTime);
+                                $booking = BookingStudio::query()
+                                    ->where('pesanan_penjualan_id', $pesanan->id)
+                                    ->latest('id')
+                                    ->first();
+
+                                if ($booking) {
+                                    $booking->update(['tanggal_booking' => $tanggalBooking]);
+                                } else {
+                                    $this->createBookingFromOrder($pesanan, $validated, (float) $pesanan->paid_total);
+                                }
                             }
 
                             $hasExistingItemChanges = !empty($validated['existing_items'] ?? []);

@@ -195,6 +195,18 @@
                                 <label class="form-label">Catatan Transaksi</label>
                                 <textarea name="catatan" class="form-control" rows="3">{{ old('catatan', $order->catatan) }}</textarea>
                             </div>
+                            @if($booking)
+                                <div class="col-md-6">
+                                    <label class="form-label">Tanggal Booking</label>
+                                    <input type="date" name="booking_date" class="form-control"
+                                        value="{{ old('booking_date', $booking->tanggal_booking?->format('Y-m-d')) }}" required>
+                                </div>
+                                <div class="col-md-6">
+                                    <label class="form-label">Jam Booking</label>
+                                    <input type="time" name="booking_time" class="form-control"
+                                        value="{{ old('booking_time', $booking->tanggal_booking?->format('H:i')) }}" required>
+                                </div>
+                            @endif
                         </div>
                     </div>
                 </div>

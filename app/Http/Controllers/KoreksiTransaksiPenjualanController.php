@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\AntrianStudioTugas;
+use App\Models\BookingStudio;
 use App\Models\Cabang;
 use App\Models\KantongOrder;
 use App\Models\KoTrackingItemCheck;
@@ -37,12 +38,16 @@ class KoreksiTransaksiPenjualanController extends Controller
         if (!empty($validated['no_ko'])) {
             $order = $this->findOrderByKo($validated['no_ko'], $cabangId);
         }
+        $booking = $order
+            ? BookingStudio::query()->where('pesanan_penjualan_id', $order->id)->latest('id')->first()
+            : null;
 
         return view('pages.pos.koreksi-transaksi-penjualan', [
             'activeCabang' => $cabangId > 0 ? Cabang::query()->find($cabangId) : null,
             'cabangTersedia' => $this->accessibleCabangQuery()->get(['id', 'nama']),
             'cabangDefaultId' => $cabangId,
             'order' => $order,
+            'booking' => $booking,
             'paketOptions' => Paket::query()
                 ->where('status', true)
                 ->orderBy('nama')
@@ -67,6 +72,8 @@ class KoreksiTransaksiPenjualanController extends Controller
             'kasir_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'fotografer_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'alasan_koreksi' => ['required', 'string', 'min:5'],
+            'booking_date' => ['nullable', 'date'],
+            'booking_time' => ['nullable', 'date_format:H:i'],
             'items' => ['required', 'array', 'min:1'],
             'items.*.id' => ['required', 'integer', 'exists:pesanan_penjualan_item,id'],
             'items.*.paket_id' => ['nullable', 'integer', 'exists:paket,id'],
@@ -93,6 +100,18 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ])
                 ->lockForUpdate()
                 ->findOrFail($pesananPenjualan->id);
+
+            $booking = BookingStudio::query()
+                ->where('pesanan_penjualan_id', $order->id)
+                ->latest('id')
+                ->lockForUpdate()
+                ->first();
+
+            if ($booking && (empty($data['booking_date']) || empty($data['booking_time']))) {
+                throw ValidationException::withMessages([
+                    'booking_date' => ['Tanggal dan jam booking wajib diisi untuk transaksi ini.'],
+                ]);
+            }
 
             if (in_array((string) $order->status_pembayaran, ['VOID', 'CANCELLED'], true)) {
                 throw ValidationException::withMessages([
@@ -150,6 +169,9 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'items.produk',
                 'pembayaran.metodePembayaran',
             ]));
+            if ($booking) {
+                $beforeSnapshot['booking'] = ['tanggal_booking' => $booking->tanggal_booking?->format('Y-m-d H:i:s')];
+            }
 
             $removeItemIds = [];
             foreach ($activeItems as $item) {
@@ -285,6 +307,12 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'updated_at' => $editedAt,
             ]);
 
+            if ($booking) {
+                $booking->update([
+                    'tanggal_booking' => $data['booking_date'] . ' ' . $data['booking_time'] . ':00',
+                ]);
+            }
+
             $afterSnapshot = $this->buildSnapshot($order->fresh([
                 'kantongOrder',
                 'kasir:id,name',
@@ -296,6 +324,9 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'items.produk',
                 'pembayaran.metodePembayaran',
             ]));
+            if ($booking) {
+                $afterSnapshot['booking'] = ['tanggal_booking' => $booking->fresh()->tanggal_booking?->format('Y-m-d H:i:s')];
+            }
 
             PenjualanEditLog::query()->create([
                 'pesanan_penjualan_id' => (int) $order->id,

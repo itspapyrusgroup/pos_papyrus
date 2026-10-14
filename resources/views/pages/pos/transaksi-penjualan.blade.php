@@ -279,7 +279,7 @@
                                     <th style="min-width: 170px;">Item</th>
                                     <th style="width: 140px;">Branch</th>
                                     <th style="width: 115px;">Harga</th>
-                                    <th style="width: 7rem;">Qty</th>
+                                    <th style="width: 10rem;">Qty</th>
                                     <th style="width: 10rem;">Diskon</th>
                                     <th style="width: 120px;">Subtotal</th>
                                     <th style="width: 150px;">Catatan</th>
@@ -1499,6 +1499,9 @@
                 phone: $('#phone').val() || '',
                 address: $('#address').val() || '',
                 tanggal_selesai: $('#tanggal_selesai').val() || '',
+                is_booking: $('#is_booking').is(':checked'),
+                booking_date: $('#booking_date').val() || '',
+                booking_time: $('#booking_time').val() || '',
                 sales_mode_id: $('#sales_mode_id').val() || '',
                 cs_user_id: $('#cs_user_id').val() || '',
                 cs1_user_id: $('#cs1_user_id').val() || '',
@@ -1538,6 +1541,11 @@
             $('#address').val('');
             $('#tanggal_selesai').val('');
             if (fpTanggalSelesai) fpTanggalSelesai.clear();
+            $('#is_booking').prop('checked', false).trigger('change');
+            $('#booking_date').val('');
+            $('#booking_time').val('{{ now()->format('H:i') }}');
+            if (fpBookingDate) fpBookingDate.clear();
+            if (fpBookingTime) fpBookingTime.setDate('{{ now()->format('H:i') }}', false);
             ensureSelectOption($('#cs_user_id'), null);
             ensureSelectOption($('#cs1_user_id'), null);
             ensureSelectOption($('#cs2_user_id'), null);
@@ -1700,6 +1708,18 @@
                         $('#address').val(koState.order.pelanggan?.alamat || '');
                         $('#tanggal_selesai').val(koState.order.tanggal_selesai || '');
                         if (fpTanggalSelesai && koState.order.tanggal_selesai) fpTanggalSelesai.setDate(koState.order.tanggal_selesai, false);
+                        const bookingDateTime = koState.order.booking?.tanggal_booking || '';
+                        if (bookingDateTime) {
+                            const bookingDate = bookingDateTime.substring(0, 10);
+                            const bookingTime = bookingDateTime.substring(11, 16);
+                            $('#is_booking').prop('checked', true).trigger('change');
+                            $('#booking_date').val(bookingDate);
+                            $('#booking_time').val(bookingTime);
+                            if (fpBookingDate) fpBookingDate.setDate(bookingDate, false);
+                            if (fpBookingTime) fpBookingTime.setDate(bookingTime, false);
+                        } else {
+                            $('#is_booking').prop('checked', false).trigger('change');
+                        }
                         // Set CS fields
                         ensureSelectOption($('#cs_user_id'), koState.order.cs || null);
                         ensureSelectOption($('#cs1_user_id'), koState.order.cs1 || null);
@@ -1717,6 +1737,15 @@
                             if (autofillDrafts.tanggal_selesai !== '') {
                                 $('#tanggal_selesai').val(autofillDrafts.tanggal_selesai);
                                 if (fpTanggalSelesai) fpTanggalSelesai.setDate(autofillDrafts.tanggal_selesai, false);
+                            }
+                            $('#is_booking').prop('checked', autofillDrafts.is_booking).trigger('change');
+                            if (autofillDrafts.booking_date !== '') {
+                                $('#booking_date').val(autofillDrafts.booking_date);
+                                if (fpBookingDate) fpBookingDate.setDate(autofillDrafts.booking_date, false);
+                            }
+                            if (autofillDrafts.booking_time !== '') {
+                                $('#booking_time').val(autofillDrafts.booking_time);
+                                if (fpBookingTime) fpBookingTime.setDate(autofillDrafts.booking_time, false);
                             }
                             if (autofillDrafts.sales_mode_id !== '') $('#sales_mode_id').val(String(autofillDrafts.sales_mode_id));
                             if (autofillDrafts.cs_user_id !== '') ensureSelectOption($('#cs_user_id'), { id: autofillDrafts.cs_user_id });
