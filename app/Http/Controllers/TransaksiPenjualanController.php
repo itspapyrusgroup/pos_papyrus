@@ -10,6 +10,7 @@ use App\Models\KantongOrder;
 use App\Models\KartuStok;
 use App\Models\MetodePembayaran;
 use App\Models\Pelanggan;
+use App\Services\MemberPhone;
 use App\Models\PembayaranPenjualan;
 use App\Models\PenjualanRequestLog;
 use App\Models\PenjualanVoidLog;
@@ -1001,6 +1002,7 @@ class TransaksiPenjualanController extends Controller
 
         $pesananPenjualan->load([
             'pelanggan',
+            'referralMember',
             'cabang',
             'kantongOrder',
             'kasir:id,name',
@@ -1039,6 +1041,7 @@ class TransaksiPenjualanController extends Controller
 
         $pesananPenjualan->load([
             'pelanggan',
+            'referralMember',
             'cabang',
             'kantongOrder',
             'kasir',
@@ -1062,6 +1065,7 @@ class TransaksiPenjualanController extends Controller
 
         $pesananPenjualan->load([
             'pelanggan',
+            'referralMember',
             'cabang',
             'kantongOrder',
             'kasir',
@@ -1475,6 +1479,7 @@ class TransaksiPenjualanController extends Controller
             'phone' => ['required', 'string', 'max:20', 'regex:/^\d+$/'],
             'address' => ['nullable', 'string'],
             'order_note' => ['nullable', 'string'],
+            'referral_code' => ['nullable', 'string', 'max:20'],
             'cs_user_id' => ['nullable', 'exists:users,id'],
             'cs1_user_id' => ['nullable', 'exists:users,id'],
             'cs2_user_id' => ['nullable', 'exists:users,id'],
@@ -1524,6 +1529,9 @@ class TransaksiPenjualanController extends Controller
         }
 
         $this->ensureCabangAccessible((int) $validated['cabang_id']);
+        $referralMember = $this->resolveMemberReferralCode($validated['referral_code'] ?? null, (int) $validated['cabang_id']);
+        $validated['referral_member_id'] = $referralMember?->id;
+        $validated['referral_code'] = $referralMember?->referral_code;
 
         $allowedMetodePembayaranIds = MetodePembayaran::query()
             ->where('status', true)
@@ -1959,6 +1967,14 @@ class TransaksiPenjualanController extends Controller
         if ($pelanggan && (int) $pesanan->pelanggan_id !== (int) $pelanggan->id) {
             $pesanan->pelanggan_id = $pelanggan->id;
         }
+        if (!empty($validated['referral_member_id'])) {
+            if (($pesanan->referral_member_id && (int) $pesanan->referral_member_id !== (int) $validated['referral_member_id'])
+                || ($pesanan->referral_code && strtoupper((string) $pesanan->referral_code) !== strtoupper((string) $validated['referral_code']))) {
+                throw ValidationException::withMessages(['referral_code' => ['Kode referral order ini sudah ditetapkan dan tidak dapat diganti.']]);
+            }
+            $pesanan->referral_member_id = (int) $validated['referral_member_id'];
+            $pesanan->referral_code = (string) $validated['referral_code'];
+        }
 
         $totalTambahan = 0;
         $allowMinusStock = (bool) ($validated['allow_minus_stock'] ?? false);
@@ -1989,9 +2005,17 @@ class TransaksiPenjualanController extends Controller
         }
 
         if (!empty($existingItemsRequest) && !$this->canEditExistingItems($pesanan)) {
-            throw ValidationException::withMessages([
-                'existing_items' => ['Qty/remove item existing hanya bisa diubah untuk transaksi yang belum lunas.'],
-            ]);
+            $requestedIds = collect($existingItemsRequest)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $nonPackageChanges = PesananPenjualanItem::query()
+                ->where('pesanan_penjualan_id', $pesanan->id)
+                ->whereIn('id', $requestedIds)
+                ->whereNull('paket_id')
+                ->exists();
+            if ($nonPackageChanges) {
+                throw ValidationException::withMessages([
+                    'existing_items' => ['Untuk transaksi terkunci, hanya paket yang dapat diedit atau dihapus.'],
+                ]);
+            }
         }
 
         $removedExistingItems = [];
@@ -2057,10 +2081,21 @@ class TransaksiPenjualanController extends Controller
                         'label' => $existingItem->produk_id ? 'PRODUK' : 'PAKET',
                     ];
 
-                    $updatePayload['qty'] = 0;
-                    $updatePayload['harga'] = 0;
-                    $updatePayload['diskon'] = 0;
-                    $updatePayload['subtotal'] = 0;
+                    // Keep the original package values for the receipt when a locked order is changed.
+                    // This preserves the removed line so it can be printed as CHANGE.
+                    $preserveForChangeReceipt = !$this->canEditExistingItems($pesanan)
+                        && !empty($existingItem->paket_id);
+                    if ($preserveForChangeReceipt) {
+                        $updatePayload['qty'] = $qtyLama;
+                        $updatePayload['harga'] = $existingItem->harga;
+                        $updatePayload['diskon'] = $existingItem->diskon;
+                        $updatePayload['subtotal'] = $existingItem->subtotal;
+                    } else {
+                        $updatePayload['qty'] = 0;
+                        $updatePayload['harga'] = 0;
+                        $updatePayload['diskon'] = 0;
+                        $updatePayload['subtotal'] = 0;
+                    }
                     $updatePayload['is_void'] = true;
                     $updatePayload['voided_at'] = $transactionAt;
                 }
@@ -2182,6 +2217,7 @@ class TransaksiPenjualanController extends Controller
             'updated_at' => $transactionAt,
         ]);
         $this->forceSetTimestamps('pesanan_penjualan', (int) $pesanan->id, $transactionAt, false);
+        app(\App\Services\MemberPointsService::class)->sync($pesanan, 'ORDER_UPDATED');
     }
 
     private function createNewOrder(array $validated, ?int $templateHargaId, array $itemPayload, float $paidAwal, string $koInput, float $promoDiskon, ?int $currentUserId, ?int $shiftKasirId, Carbon $transactionAt): PesananPenjualan
@@ -2222,6 +2258,8 @@ class TransaksiPenjualanController extends Controller
             'cs2_user_id' => $validated['cs2_user_id'] ?? null,
             'spv_user_id' => $validated['spv_user_id'] ?? null,
             'fotografer_user_id' => $validated['fotografer_user_id'] ?? null,
+            'referral_member_id' => $validated['referral_member_id'] ?? null,
+            'referral_code' => $validated['referral_code'] ?? null,
             'total' => $total,
             'diskon_otomatis' => $diskonOtomatis,
             'paid_total' => 0,
@@ -2267,6 +2305,7 @@ class TransaksiPenjualanController extends Controller
             'updated_at' => $transactionAt,
         ]);
         $this->forceSetTimestamps('pesanan_penjualan', (int) $pesanan->id, $transactionAt, false);
+        app(\App\Services\MemberPointsService::class)->sync($pesanan, 'ORDER_SETTLED');
 
         // Prevent duplicate KO global conflict: if user supplied a KO that
         // already exists in ANY cabang (different cabang), fail validation
@@ -2489,9 +2528,19 @@ class TransaksiPenjualanController extends Controller
         $name = trim((string) ($validated['customer_name'] ?? ''));
         $address = $validated['address'] ?? null;
 
+        $normalizedPhone = null;
+        if ($phone !== '') {
+            try { $normalizedPhone = MemberPhone::normalize($phone); } catch (\InvalidArgumentException) {}
+        }
+
         $pelanggan = Pelanggan::query()
-            ->where('no_hp', $phone)
-            ->where('nama', $name)
+            ->when($normalizedPhone, fn ($query) => $query->where('phone_number', $normalizedPhone))
+            ->when(!$normalizedPhone, fn ($query) => $query->where('no_hp', $phone)->where('nama', $name))
+            ->where(function ($query) use ($validated) {
+                $query->where('is_member', false)
+                    ->orWhereNull('is_member')
+                    ->orWhere('cabang_id', (int) ($validated['cabang_id'] ?? 0));
+            })
             ->first();
 
         if ($pelanggan) {
@@ -2504,6 +2553,25 @@ class TransaksiPenjualanController extends Controller
             'alamat' => $address,
             'catatan' => null,
         ]);
+    }
+
+    private function resolveMemberReferralCode(?string $code, int $cabangId): ?Pelanggan
+    {
+        $code = strtoupper(trim((string) $code));
+        if ($code === '') return null;
+
+        $member = Pelanggan::query()
+            ->where('referral_code', $code)
+            ->where('is_member', true)
+            ->where('membership_status', 'active')
+            ->where('cabang_id', $cabangId)
+            ->first();
+
+        if (!$member) {
+            throw ValidationException::withMessages(['referral_code' => ['Kode referral member tidak ditemukan atau tidak aktif.']]);
+        }
+
+        return $member;
     }
 
     private function createPayments(array $payments, ?int $pesananId, ?int $currentUserId = null, ?int $shiftKasirId = null, ?Carbon $paidAt = null): float
@@ -2821,12 +2889,20 @@ class TransaksiPenjualanController extends Controller
             return null;
         }
 
-        // OTP hanya diperlukan jika order sudah LUNAS
-        // Untuk order DRAFT atau PARTIALLY_PAID, tidak perlu OTP
+        // Paket tetap dapat dihapus pada order terkunci. Item produk tetap mengikuti aturan lama.
         if (!in_array((string) $order->status_pembayaran, ['DRAFT', 'PARTIALLY_PAID'], true)) {
-            throw ValidationException::withMessages([
-                'existing_items' => ['Remove item existing hanya boleh untuk transaksi yang belum lunas.'],
-            ]);
+            $removeIds = $existingItems->filter(fn ($row) => (float) ($row['qty'] ?? 0) <= 0)
+                ->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $hasNonPackage = PesananPenjualanItem::query()
+                ->where('pesanan_penjualan_id', $order->id)
+                ->whereIn('id', $removeIds)
+                ->whereNull('paket_id')
+                ->exists();
+            if ($hasNonPackage) {
+                throw ValidationException::withMessages([
+                    'existing_items' => ['Pada transaksi terkunci, hanya paket yang dapat dihapus.'],
+                ]);
+            }
         }
 
         // Order belum lunas, tidak perlu OTP untuk perubahan apapun

@@ -39,6 +39,7 @@
         }
         .row { display: flex; justify-content: space-between; gap: 6px; }
         .item-name { font-weight: 700; }
+        .change-label { font-weight: 700; text-align: right; }
         .muted { color: #000; }
         .mt-4 { margin-top: 4px; }
         .mt-8 { margin-top: 8px; }
@@ -79,14 +80,15 @@
 </head>
 <body>
     @php
-        $subtotalBruto = (float) $order->items->sum(function ($item) {
+        $activeItems = $order->items->where('is_void', false);
+        $subtotalBruto = (float) $activeItems->sum(function ($item) {
             return (float) $item->qty * (float) $item->harga;
         });
         $paymentsSorted = $order->pembayaran
             ->sortBy(fn ($payment) => optional($payment->tanggal_bayar)?->timestamp ?? 0)
             ->values();
         $receiptPrintedAt = $paymentsSorted->last()?->tanggal_bayar ?? $order->created_at;
-        $diskonItemTotal = (float) $order->items->sum('diskon');
+        $diskonItemTotal = (float) $activeItems->sum('diskon');
         $diskonPromoTotal = max(0, ($subtotalBruto - $diskonItemTotal) - (float) $order->total);
 
         $promoLines = collect(explode("\n", (string) ($order->catatan ?? '')))
@@ -133,6 +135,7 @@
         <div>No SO : {{ $order->nomor_so }}</div>
         <div>No KO : {{ $order->kantongOrder?->nomor_ko ?? '-' }}</div>
         <div>Cust  : {{ $order->customer_name ?? $order->pelanggan?->nama ?? '-' }}</div>
+        @if($order->referral_code)<div>Direferensikan oleh: {{ $order->referralMember?->nama ?? 'Member' }} ({{ $order->referral_code }})</div>@endif
         <div>Tgl   : {{ $receiptPrintedAt?->format('d/m/Y H:i') ?? '-' }}</div>
         @if($kasirList->isNotEmpty())
             @foreach($kasirList as $kasirName)
@@ -149,17 +152,30 @@
                 $namaItem = $item->produk?->nama ?? $item->paket?->nama ?? '-';
                 $subtotal = (float) $item->subtotal;
             @endphp
+            @if($item->is_void && $item->paket_id && (float) $item->qty > 0)
+                <div class="item-name">{{ $namaItem }}</div>
+                <div class="row muted">
+                    <span class="num">{{ number_format((float) $item->qty, 0, ',', '.') }} x {{ number_format((float) $item->harga, 0, ',', '.') }}</span>
+                    <span class="num">{{ number_format($subtotal, 0, ',', '.') }}</span>
+                </div>
+                <div class="change-label">CHANGE</div>
+            @elseif(!$item->is_void)
             <div class="item-name">{{ $namaItem }}</div>
             <div class="row muted">
                 <span class="num">{{ number_format((float) $item->qty, 0, ',', '.') }} x {{ number_format((float) $item->harga, 0, ',', '.') }}</span>
                 <span class="num">{{ number_format($subtotal, 0, ',', '.') }}</span>
             </div>
+            @endif
         @endforeach
 
         <div class="line"></div>
         <div class="row"><span>Subtotal</span><span class="num">Rp {{ number_format($subtotalBruto, 0, ',', '.') }}</span></div>
         <div class="row"><span>Diskon Item</span><span class="num">Rp {{ number_format($diskonItemTotal, 0, ',', '.') }}</span></div>
         <div class="row"><span>Diskon Promo</span><span class="num">Rp {{ number_format($diskonPromoTotal, 0, ',', '.') }}</span></div>
+        @if($order->pelanggan?->is_member)
+            <div class="row"><span>Poin transaksi</span><span class="num">{{ number_format((int) $order->member_points_awarded, 0, ',', '.') }}</span></div>
+            <div class="row"><span>Saldo poin member</span><span class="num">{{ number_format((int) $order->pelanggan->member_points_balance, 0, ',', '.') }}</span></div>
+        @endif
         @if($promoInfo)
             <div class="muted mt-4">{{ $promoInfo }}</div>
         @endif

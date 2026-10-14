@@ -23,6 +23,7 @@ class User extends Authenticatable
         'email',
         'username',
         'no_wa',
+        'referral_code',
         'foto_profil',
         'status',
         'role_id',

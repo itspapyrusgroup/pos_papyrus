@@ -168,6 +168,10 @@
                             <input type="text" id="phone" class="form-control" placeholder="No HP" inputmode="numeric" autocomplete="tel" maxlength="20">
                         </div>
                         <div class="col-md-6">
+                            <label class="form-label">Kode Referral Member</label>
+                            <input type="text" id="referral_code" class="form-control text-uppercase" placeholder="REF-00000001" maxlength="20" autocomplete="off">
+                        </div>
+                        <div class="col-md-6">
                             <label class="form-label">Alamat</label>
                             <input type="text" id="address" class="form-control" placeholder="Alamat">
                         </div>
@@ -1311,6 +1315,7 @@
                 const nama = item.nama || '-';
                 const meta = formatExistingItemMeta(item);
                 const id = item.id;
+                const allowItemEdit = allowEdit || item.jenis_item === 'PAKET';
 
                 return `
                         <tr data-existing="1" data-existing-id="${id}" data-original-qty="${qty}" data-original-diskon="${diskon}" data-original-subtotal="${subtotal}" data-original-gross="${harga * qty}">
@@ -1323,14 +1328,14 @@
                                 <span class="badge bg-light text-dark border">${item.cabang_nama || '-'}</span>
                             </td>
                             <td><input class="form-control form-control-sm text-end item-harga" type="text" value="${formatCurrencyInput(harga)}" readonly disabled></td>
-                            <td><input class="form-control form-control-sm text-center item-qty ${allowEdit ? '' : 'disabled'}" type="number" min="0" step="1" inputmode="numeric" value="${qty}" ${allowEdit ? '' : 'readonly disabled'}></td>
+                            <td><input class="form-control form-control-sm text-center item-qty ${allowItemEdit ? '' : 'disabled'}" type="number" min="0" step="1" inputmode="numeric" value="${qty}" ${allowItemEdit ? '' : 'readonly disabled'}></td>
                             <td><input class="form-control form-control-sm text-end item-diskon" type="text" value="${formatCurrencyInput(diskon)}" readonly disabled></td>
                             <td class="item-subtotal text-end fw-bold">${formatRupiah(subtotal)}</td>
                             <td>
                                 <input class="form-control form-control-sm item-catatan" type="text" value="${item.catatan || ''}" readonly disabled placeholder="-">
                             </td>
                             <td class="text-center">
-                                ${allowEdit
+                                ${allowItemEdit
                                     ? '<button type="button" class="btn btn-sm btn-outline-danger btn-remove-existing-item" title="Hapus"><i class="bi bi-trash"></i></button>'
                                     : '<span class="text-muted small">Terkunci</span>'}
                             </td>
@@ -1498,6 +1503,7 @@
                 customer_name: $('#customer_name').val() || '',
                 phone: $('#phone').val() || '',
                 address: $('#address').val() || '',
+                referral_code: $('#referral_code').val() || '',
                 tanggal_selesai: $('#tanggal_selesai').val() || '',
                 is_booking: $('#is_booking').is(':checked'),
                 booking_date: $('#booking_date').val() || '',
@@ -1539,6 +1545,7 @@
             $('#customer_name').val('');
             $('#phone').val('');
             $('#address').val('');
+            $('#referral_code').val('');
             $('#tanggal_selesai').val('');
             if (fpTanggalSelesai) fpTanggalSelesai.clear();
             $('#is_booking').prop('checked', false).trigger('change');
@@ -1734,6 +1741,7 @@
                             if (autofillDrafts.customer_name !== '') $('#customer_name').val(autofillDrafts.customer_name);
                             if (autofillDrafts.phone !== '') $('#phone').val(autofillDrafts.phone);
                             if (autofillDrafts.address !== '') $('#address').val(autofillDrafts.address);
+                            if (autofillDrafts.referral_code !== '') $('#referral_code').val(autofillDrafts.referral_code);
                             if (autofillDrafts.tanggal_selesai !== '') {
                                 $('#tanggal_selesai').val(autofillDrafts.tanggal_selesai);
                                 if (fpTanggalSelesai) fpTanggalSelesai.setDate(autofillDrafts.tanggal_selesai, false);
@@ -1875,6 +1883,7 @@
                 customer_name: $('#customer_name').val(),
                 phone: sanitizePhoneInput($('#phone').val()),
                 address: $('#address').val(),
+                referral_code: ($('#referral_code').val() || '').trim().toUpperCase(),
                 order_note: $('#order_note').val(),
                 tanggal_selesai: $('#tanggal_selesai').val() || null,
                 cs_user_id: null,

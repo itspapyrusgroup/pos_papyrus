@@ -108,6 +108,10 @@
                 <div class="detail-info-value">{{ $order->cs1?->name ?? '-' }}</div>
             </div>
             <div class="detail-info-item">
+                <span class="detail-info-label">Direferensikan oleh Member</span>
+                <div class="detail-info-value">{{ $order->referral_code ? (($order->referralMember?->nama ?? 'Member') . ' (' . $order->referral_code . ')') : '-' }}</div>
+            </div>
+            <div class="detail-info-item">
                 <span class="detail-info-label">CS 2</span>
                 <div class="detail-info-value">{{ $order->cs2?->name ?? '-' }}</div>
             </div>

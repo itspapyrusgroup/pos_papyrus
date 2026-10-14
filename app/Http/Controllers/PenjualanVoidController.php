@@ -425,6 +425,8 @@ class PenjualanVoidController extends Controller
                 ]);
             }
 
+                app(\App\Services\MemberPointsService::class)->sync($order, 'ORDER_VOID_ADJUSTMENT');
+
                 $otp->update([
                     'used_at' => $voidedAt,
                     'used_by_user_id' => (int) Auth::id(),

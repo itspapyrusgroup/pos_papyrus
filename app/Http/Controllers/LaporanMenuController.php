@@ -26,6 +26,7 @@ class LaporanMenuController extends Controller
                     ['title' => 'Laporan Pembayaran', 'route' => 'laporan-pembayaran', 'permission' => 'laporan.pembayaran.view', 'icon' => 'bi bi-wallet2', 'desc' => 'Rekap pembayaran transaksi.'],
                     ['title' => 'Laporan Pembayaran Detail', 'route' => 'laporan-pembayaran-detail', 'permission' => 'laporan.pembayaran.view', 'icon' => 'bi bi-receipt', 'desc' => 'Detail pembayaran per KO dan customer.'],
                     ['title' => 'Laporan Customer', 'route' => 'laporan-customer', 'permission' => 'laporan.customer.read', 'icon' => 'bi bi-people', 'desc' => 'Rekap transaksi dan spending per customer.'],
+                    ['title' => 'Rekap Referral Member', 'route' => 'laporan-member-referral', 'permission' => 'laporan.customer.read', 'icon' => 'bi bi-person-lines-fill', 'desc' => 'Pemakaian kode referral, jumlah transaksi, dan nilai transaksi member.'],
                     ['title' => 'Laporan Void', 'route' => 'laporan-void', 'permission' => 'laporan.void.view', 'icon' => 'bi bi-slash-circle', 'desc' => 'Daftar void full dan partial per transaksi.'],
                     ['title' => 'Laporan Kasir', 'route' => 'laporan-kasir', 'permission' => 'laporan.kasir.view', 'icon' => 'bi bi-person-badge', 'desc' => 'Aktivitas kasir per periode.'],
                     ['title' => 'Laporan Kasir Detail', 'route' => 'laporan-kasir-detail', 'permission' => 'laporan.kasir.view', 'icon' => 'bi bi-journal-richtext', 'desc' => 'Detail order kasir per tanggal laporan.'],

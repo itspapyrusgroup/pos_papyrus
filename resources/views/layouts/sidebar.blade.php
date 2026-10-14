@@ -163,6 +163,7 @@
     'studio.audio_announcer.view',
   ]);
   $showCs = $canAny([
+    'member.read',
     'cs.konfirmasi.view',
     'cs.documentation.view',
     'cs.support.view',
@@ -563,6 +564,15 @@
 
       @if($showCs)
         <li class="menu-label">Customer Service</li>
+
+        @if($canRoute('member.read', 'members.index'))
+          <li class="{{ request()->is('members*') ? 'mm-active' : '' }}">
+            <a href="{{ route('members.index') }}">
+              <div class="parent-icon"><i class="bi bi-person-vcard"></i></div>
+              <div class="menu-title">Member</div>
+            </a>
+          </li>
+        @endif
 
         @if($can('cs.konfirmasi.view'))
           <li class="{{ request()->is('konfirmasi') ? 'mm-active' : '' }}">

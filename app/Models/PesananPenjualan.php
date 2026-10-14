@@ -27,11 +27,16 @@ class PesananPenjualan extends Model
         'cs2_user_id',
         'spv_user_id',
         'fotografer_user_id',
+        'referral_user_id',
+        'referral_member_id',
+        'referral_code',
         'total',
         'diskon_otomatis',
         'paid_total',
         'balance',
         'status_pembayaran',
+        'member_points_awarded',
+        'member_points_member_id',
         'catatan',
         'voided_at',
     ];
@@ -49,6 +54,11 @@ class PesananPenjualan extends Model
     public function pelanggan()
     {
         return $this->belongsTo(Pelanggan::class, 'pelanggan_id');
+    }
+
+    public function referralMember()
+    {
+        return $this->belongsTo(Pelanggan::class, 'referral_member_id');
     }
 
     public function cabang()
