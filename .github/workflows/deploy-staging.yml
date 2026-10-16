@@ -130,6 +130,10 @@ jobs:
             "${{ secrets.STG_SSH_USER }}@${{ secrets.STG_SSH_HOST }}" 'cd ${{ secrets.STG_DEPLOY_PATH }} && {
               mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache;
               [ -e public/storage ] || ln -sfn ../storage/app/public public/storage;
+              if [ ! -e storage/app/public/logo/logo-papyrus-bulat.png ] && [ -e resources/branding/logo-papyrus-bulat.png ]; then
+                mkdir -p storage/app/public/logo;
+                cp resources/branding/logo-papyrus-bulat.png storage/app/public/logo/logo-papyrus-bulat.png;
+              fi;
               php artisan migrate --force &&
               php artisan config:cache &&
               php artisan view:cache
@@ -140,7 +144,7 @@ jobs:
         run: |
           sleep 3
           fail=0
-          for path in "login" "assets/vendor/bootstrap-icons/bootstrap-icons.css" "assets/ltr/assets/css/main.css" "assets/vendor/sweetalert2/sweetalert2.all.min.js"; do
+          for path in "login" "assets/vendor/bootstrap-icons/bootstrap-icons.css" "assets/ltr/assets/css/main.css" "assets/vendor/sweetalert2/sweetalert2.all.min.js" "storage/logo/logo-papyrus-bulat.png"; do
             code=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.STG_URL }}$path")
             echo "$path -> $code"
             [ "$code" = "200" ] || fail=1
