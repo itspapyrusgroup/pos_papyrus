@@ -437,7 +437,7 @@
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', function () {
-        navigator.serviceWorker.register('{{ asset('sw.js') }}', { scope: '{{ url('/') }}' })
+        navigator.serviceWorker.register('{{ asset('sw.js') }}')
           .then(function (reg) {
             console.log('[PWA] Service Worker terdaftar. Scope:', reg.scope);
           })
