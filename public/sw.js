@@ -2,12 +2,12 @@
  * Papyrus POS - Service Worker
  * Cache app shell agar halaman POS bisa dibuka meski internet mati.
  * Strategi: Cache-first untuk aset statis, Network-first untuk halaman/API.
- * Versi: 1.0.0
+ * Versi: 1.0.1
  */
 
-var CACHE_VERSION  = 'papyrus-pos-v1';
-var SHELL_CACHE    = 'papyrus-shell-v1';
-var STATIC_CACHE   = 'papyrus-static-v1';
+var CACHE_VERSION  = 'papyrus-pos-v2';
+var SHELL_CACHE    = 'papyrus-shell-v2';
+var STATIC_CACHE   = 'papyrus-static-v2';
 
 // Halaman utama yang di-cache sehingga bisa dibuka saat offline
 var SHELL_URLS = [
