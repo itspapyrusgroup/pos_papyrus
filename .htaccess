@@ -27,9 +27,17 @@
     RewriteCond %{REQUEST_FILENAME} -d
     RewriteRule ^$ index.php [L]
 
-    # Serve file fisik yang ada di dalam public/ (assets, storage symlink, dll)
-    RewriteRule ^(.*)$ - [E=PUBTEST:%{DOCUMENT_ROOT}/pos-papyrus-stagging/public/$1]
+    # Serve file fisik di dalam public/ (assets, storage symlink, dll).
+    # Dukung dua mode web-root:
+    #   (A) web-root = folder aplikasi  (mis. subdomain pos-papyrus-stagging.<domain>)
+    #   (B) web-root = parent folder    (mis. <domain>/pos-papyrus-stagging)
+    # Substitusi selalu relatif ke lokasi .htaccess (root aplikasi).
+    RewriteRule ^(.*)$ - [E=PUBTEST:%{DOCUMENT_ROOT}/public/$1]
     RewriteCond %{ENV:PUBTEST} -f
+    RewriteRule ^(.*)$ public/$1 [L]
+
+    RewriteRule ^(.*)$ - [E=PUBTEST2:%{DOCUMENT_ROOT}/pos-papyrus-stagging/public/$1]
+    RewriteCond %{ENV:PUBTEST2} -f
     RewriteRule ^(.*)$ public/$1 [L]
 
     # Selain itu: front controller (root index.php)
