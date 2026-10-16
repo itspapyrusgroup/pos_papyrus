@@ -1,4 +1,4 @@
-name: Deploy Staging (Hostinger)
+name: CI/CD Staging (Hostinger)
 
 on:
   push:
@@ -10,14 +10,75 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
-    name: Rsync + build di server
+  test:
+    name: Test
     runs-on: ubuntu-latest
-    environment: staging
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, gd, zip, intl, curl, xml, dom, fileinfo
+          coverage: none
+
+      - name: Install dependencies
+        run: composer install --prefer-dist --no-interaction --no-progress
+
+      - name: Prepare environment
+        run: |
+          cp .env.example .env
+          php artisan key:generate
+
+      - name: Run tests
+        run: php artisan test
+
+  build:
+    name: Build
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, pdo_sqlite, sqlite3, bcmath, gd, zip, intl, curl, xml, dom, fileinfo
+          coverage: none
+
+      - name: Install production dependencies
+        run: composer install --no-dev --optimize-autoloader --prefer-dist --no-interaction --no-progress
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-build
+          retention-days: 1
+          include-hidden-files: true
+          path: |
+            .
+            !.git
+            !.github
+            !tests
+            !docs
+            !node_modules
+            !phpunit.xml
+            !.env
+
+  deploy:
+    name: Deploy
+    needs: [test, build]
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Download build artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: app-build
 
       - name: Setup SSH
         env:
@@ -50,30 +111,24 @@ jobs:
         run: |
           rsync -az --delete \
             -e "ssh -p ${{ secrets.STG_SSH_PORT }} -o BatchMode=yes -o ConnectTimeout=15" \
-            --exclude '.git' \
-            --exclude '.github' \
-            --exclude 'node_modules' \
-            --exclude 'vendor' \
-            --exclude 'tests/' \
-            --exclude 'phpunit.xml' \
-            --exclude 'docs/' \
-            --exclude '.env' \
-            --exclude '.env.*' \
-            --exclude 'storage/app/**' \
-            --exclude 'storage/framework/**' \
-            --exclude 'storage/logs/**' \
-            --exclude 'storage/**/.*' \
-            --exclude 'bootstrap/cache/' \
-            --exclude 'public/storage' \
-            --exclude 'public/build/' \
+            --exclude '/.env' \
+            --exclude '/.env.*' \
+            --exclude '/storage/app/' \
+            --exclude '/storage/framework/' \
+            --exclude '/storage/logs/' \
+            --exclude '/storage/*.key' \
+            --exclude '/bootstrap/cache/' \
+            --exclude '/public/storage' \
+            --exclude '/public/build/' \
+            --exclude '/public/hot' \
             ./ \
             "${{ secrets.STG_SSH_USER }}@${{ secrets.STG_SSH_HOST }}:${{ secrets.STG_DEPLOY_PATH }}/"
 
-      - name: Post-deploy (composer, migrate, cache)
+      - name: Post-deploy (migrate, cache)
         run: |
           ssh -p ${{ secrets.STG_SSH_PORT }} -o BatchMode=yes \
             "${{ secrets.STG_SSH_USER }}@${{ secrets.STG_SSH_HOST }}" 'cd ${{ secrets.STG_DEPLOY_PATH }} && {
-              composer install --no-dev --optimize-autoloader --no-interaction 2>&1 | tail -3;
+              mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache;
               [ -e public/storage ] || ln -sfn ../storage/app/public public/storage;
               php artisan migrate --force &&
               php artisan config:cache &&
@@ -84,9 +139,14 @@ jobs:
       - name: Health check
         run: |
           sleep 3
-          code=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.STG_URL }}login")
-          if [ "$code" != "200" ]; then
-            echo "::error::Health check gagal: /login HTTP $code"
+          fail=0
+          for path in "login" "assets/vendor/bootstrap-icons/bootstrap-icons.css" "assets/ltr/assets/css/main.css" "assets/vendor/sweetalert2/sweetalert2.all.min.js"; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.STG_URL }}$path")
+            echo "$path -> $code"
+            [ "$code" = "200" ] || fail=1
+          done
+          if [ "$fail" != "0" ]; then
+            echo "::error::Health check gagal"
             exit 1
           fi
-          echo "Health check OK: /login HTTP $code"
+          echo "Health check OK"
