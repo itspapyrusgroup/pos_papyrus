@@ -360,28 +360,7 @@ class TransaksiPenjualanController extends Controller
             return $row;
         });
 
-        $summaryOrders = (clone $summaryQuery)
-            ->withSum(['voidLogs as void_total_order' => function ($q) use ($request) {
-                $q->whereIn('tipe_void', ['FULL', 'PARTIAL']);
-                if ($request->filled('date_from')) {
-                    $q->whereDate('void_effective_date', '>=', $request->input('date_from'));
-                }
-                if ($request->filled('date_to')) {
-                    $q->whereDate('void_effective_date', '<=', $request->input('date_to'));
-                }
-            }], 'nominal_void')
-            ->get(['id', 'total', 'balance']);
-
-        // Gross penjualan: total bersih order + total void yang efektif pada periode filter
-        $grossTotal = (float) $summaryOrders->sum(function ($order) {
-            return (float) $order->total + (float) ($order->void_total_order ?? 0);
-        });
-
-        // Void utama untuk laporan: wajib berdasarkan void_effective_date
         $voidTotal = (float) (clone $voidSummaryQuery)->sum('nominal_void');
-
-        // Net penjualan laporan = gross penjualan - pengurangan void berdasarkan void_effective_date
-        $netTotal = $grossTotal - $voidTotal;
 
         $paidGrossTotal = (float) (clone $paymentSummaryQuery)
             ->selectRaw('COALESCE(SUM(CASE WHEN nominal > 0 THEN nominal ELSE 0 END), 0) as total')
@@ -389,7 +368,35 @@ class TransaksiPenjualanController extends Controller
 
         $paidVoidTotal = $voidTotal;
         $paidNetTotal = $paidGrossTotal - $paidVoidTotal;
-        $grossPenjualanFinal = $netTotal;
+        // Samakan cakupan cabang dengan rekap item (cabang pada baris item), lalu
+        // gunakan alokasi nilai bersih order ke item aktif agar rekap per jenis
+        // menjumlah ke angka yang tampil sebagai Gross Penjualan.
+        $revenueItemsQuery = PesananPenjualanItem::query()->where('is_void', false);
+        if (!empty($allowedCabangIds)) {
+            $revenueItemsQuery->whereIn('cabang_id', $allowedCabangIds);
+        }
+        if ($cabangId) {
+            $revenueItemsQuery->where('cabang_id', $cabangId);
+        }
+        if ($request->filled('date_from') || $request->filled('date_to')) {
+            $revenueItemsQuery->whereHas('pesananPenjualan', function ($q) use ($request) {
+                if ($request->filled('date_from')) {
+                    $q->whereDate('created_at', '>=', $request->input('date_from'));
+                }
+                if ($request->filled('date_to')) {
+                    $q->whereDate('created_at', '<=', $request->input('date_to'));
+                }
+            });
+        }
+        if ($request->filled('no_ko')) {
+            $keyword = trim((string) $request->input('no_ko'));
+            $revenueItemsQuery->whereHas('pesananPenjualan.kantongOrder', function ($q) use ($keyword) {
+                $q->where('nomor_ko', 'like', '%' . $keyword . '%');
+            });
+        }
+        $grossPenjualanFinal = (float) $revenueItemsQuery
+            ->selectRaw('COALESCE(SUM(' . $this->netSubtotalPerItemSql() . '), 0) as total')
+            ->value('total');
         $netPenjualanPembayaran = $paidGrossTotal;
         $sisaPiutangFinal = max($grossPenjualanFinal - $netPenjualanPembayaran, 0);
 
@@ -894,7 +901,7 @@ class TransaksiPenjualanController extends Controller
         }
 
         $rekapRows = (clone $query)
-            ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw('SUM(subtotal) as total_subtotal'), DB::raw('COUNT(*) as jumlah_transaksi'))
+            ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw('SUM(' . $this->netSubtotalPerItemSql() . ') as total_subtotal'), DB::raw('COUNT(*) as jumlah_transaksi'))
             ->groupBy('produk_id')
             ->orderByDesc('total_qty')
             ->get();
@@ -908,6 +915,79 @@ class TransaksiPenjualanController extends Controller
                 'subtotal' => (float) $rekapRows->sum('total_subtotal'),
             ],
         ]);
+    }
+
+    public function laporanRekapPaket(Request $request)
+    {
+        $cabangId = $this->resolveCabangFilter($request);
+        $allowedCabangIds = $this->accessibleCabangIds();
+
+        $query = PesananPenjualanItem::query()
+            ->where('is_void', false)
+            ->whereNotNull('paket_id');
+
+        if (!empty($allowedCabangIds)) {
+            $query->whereIn('cabang_id', $allowedCabangIds);
+        }
+        if ($request->filled('date_from') || $request->filled('date_to')) {
+            $query->whereHas('pesananPenjualan', function ($q) use ($request) {
+                if ($request->filled('date_from')) {
+                    $q->whereDate('created_at', '>=', $request->input('date_from'));
+                }
+                if ($request->filled('date_to')) {
+                    $q->whereDate('created_at', '<=', $request->input('date_to'));
+                }
+            });
+        }
+        if ($cabangId) {
+            $query->where('cabang_id', $cabangId);
+        }
+        if ($request->filled('no_ko')) {
+            $keyword = trim((string) $request->input('no_ko'));
+            $query->whereHas('pesananPenjualan.kantongOrder', function ($q) use ($keyword) {
+                $q->where('nomor_ko', 'like', '%' . $keyword . '%');
+            });
+        }
+        if ($request->filled('paket')) {
+            $keyword = trim((string) $request->input('paket'));
+            $query->whereHas('paket', function ($q) use ($keyword) {
+                $q->where('nama', 'like', '%' . $keyword . '%')
+                    ->orWhere('kode', 'like', '%' . $keyword . '%');
+            });
+        }
+
+        $rekapRows = (clone $query)
+            ->select('paket_id', DB::raw('SUM(qty) as total_qty'), DB::raw('SUM(diskon + subtotal - (' . $this->netSubtotalPerItemSql() . ')) as total_diskon'), DB::raw('SUM(' . $this->netSubtotalPerItemSql() . ') as total_subtotal'), DB::raw('COUNT(*) as jumlah_baris'), DB::raw('COUNT(DISTINCT pesanan_penjualan_id) as jumlah_transaksi'))
+            ->with('paket')
+            ->groupBy('paket_id')
+            ->orderByDesc('total_qty')
+            ->get();
+
+        return view('pages.pos.laporan-rekap-penjualan-paket', [
+            'rekapRows' => $rekapRows,
+            'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
+            'summary' => [
+                'paket' => $rekapRows->count(),
+                'qty' => (float) $rekapRows->sum('total_qty'),
+                'subtotal' => (float) $rekapRows->sum('total_subtotal'),
+                'transaksi' => (int) (clone $query)->distinct()->count('pesanan_penjualan_id'),
+            ],
+        ]);
+    }
+
+    /**
+     * Alokasikan total order ke item aktif secara proporsional. Order total sudah
+     * mencakup diskon order-level dan penyesuaian void sehingga hasil gabungan
+     * rekap item dapat direkonsiliasi dengan laporan penjualan.
+     */
+    private function netSubtotalPerItemSql(): string
+    {
+        $itemSubtotal = 'pesanan_penjualan_item.subtotal';
+        $orderId = 'pesanan_penjualan_item.pesanan_penjualan_id';
+        $activeItemsSubtotal = "(SELECT COALESCE(SUM(ppi_alloc.subtotal), 0) FROM pesanan_penjualan_item as ppi_alloc WHERE ppi_alloc.pesanan_penjualan_id = {$orderId} AND ppi_alloc.is_void = 0)";
+        $orderTotal = "(SELECT COALESCE(pz_alloc.total, 0) FROM pesanan_penjualan as pz_alloc WHERE pz_alloc.id = {$orderId})";
+
+        return "CASE WHEN {$activeItemsSubtotal} > 0 THEN {$itemSubtotal} * {$orderTotal} / {$activeItemsSubtotal} ELSE 0 END";
     }
 
     public function laporanBooking(Request $request)

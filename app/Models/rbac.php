@@ -209,6 +209,7 @@ return [
         'laporan.menu' => 'laporan.menu.view',
         'laporan-penjualan' => 'laporan.penjualan.view',
         'laporan-penjualan-paket' => 'laporan.penjualan_paket.view',
+        'laporan-rekap-penjualan-paket' => 'laporan.penjualan_paket.view',
         'laporan-penjualan-barang-jasa' => 'laporan.penjualan_barang_jasa.view',
         'laporan-booking' => 'laporan.booking.view',
         'laporan-promosi' => 'laporan.promosi.view',

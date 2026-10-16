@@ -19,6 +19,7 @@ class LaporanMenuController extends Controller
                 'items' => [
                     ['title' => 'Laporan Penjualan', 'route' => 'laporan-penjualan', 'permission' => 'laporan.penjualan.view', 'icon' => 'bi bi-journal-text', 'desc' => 'Ringkasan transaksi penjualan.'],
                     ['title' => 'Laporan Penjualan Paket', 'route' => 'laporan-penjualan-paket', 'permission' => 'laporan.penjualan_paket.view', 'icon' => 'bi bi-box2-heart', 'desc' => 'Analisis penjualan berdasarkan paket.'],
+                    ['title' => 'Rekap Penjualan Paket', 'route' => 'laporan-rekap-penjualan-paket', 'permission' => 'laporan.penjualan_paket.view', 'icon' => 'bi bi-bar-chart-line', 'desc' => 'Ringkasan jumlah dan nilai penjualan per paket.'],
                     ['title' => 'Laporan Barang/Jasa', 'route' => 'laporan-penjualan-barang-jasa', 'permission' => 'laporan.penjualan_barang_jasa.view', 'icon' => 'bi bi-bag-check', 'desc' => 'Penjualan per barang dan jasa.'],
                     ['title' => 'Rekap Barang/Jasa Terjual', 'route' => 'laporan-rekap-barang-jasa', 'permission' => 'laporan.penjualan_barang_jasa.view', 'icon' => 'bi bi-bar-chart', 'desc' => 'Jumlah barang dan jasa terjual per produk.'],
                     ['title' => 'Laporan Booking', 'route' => 'laporan-booking', 'permission' => 'laporan.booking.view', 'icon' => 'bi bi-calendar-check', 'desc' => 'Monitoring data booking pelanggan.'],
