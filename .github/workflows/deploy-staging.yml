@@ -1,0 +1,73 @@
+name: Deploy Staging (Hostinger)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-staging
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Rsync + build di server
+    runs-on: ubuntu-latest
+    environment: staging
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.STG_SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.STG_SSH_HOST_KEY }}" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Deploy via rsync
+        run: |
+          rsync -az --delete \
+            -e "ssh -p ${{ secrets.STG_SSH_PORT }} -o BatchMode=yes -o ConnectTimeout=15" \
+            --exclude '.git' \
+            --exclude '.github' \
+            --exclude 'node_modules' \
+            --exclude 'vendor' \
+            --exclude 'tests/' \
+            --exclude 'phpunit.xml' \
+            --exclude 'docs/' \
+            --exclude '.env' \
+            --exclude '.env.*' \
+            --exclude 'storage/app/**' \
+            --exclude 'storage/framework/**' \
+            --exclude 'storage/logs/**' \
+            --exclude 'storage/**/.*' \
+            --exclude 'bootstrap/cache/' \
+            --exclude 'public/storage' \
+            --exclude 'public/build/' \
+            ./ \
+            "${{ secrets.STG_SSH_USER }}@${{ secrets.STG_SSH_HOST }}:${{ secrets.STG_DEPLOY_PATH }}/"
+
+      - name: Post-deploy (composer, migrate, cache)
+        run: |
+          ssh -p ${{ secrets.STG_SSH_PORT }} -o BatchMode=yes \
+            "${{ secrets.STG_SSH_USER }}@${{ secrets.STG_SSH_HOST }}" 'cd ${{ secrets.STG_DEPLOY_PATH }} && {
+              composer install --no-dev --optimize-autoloader --no-interaction 2>&1 | tail -3;
+              [ -e public/storage ] || ln -sfn ../storage/app/public public/storage;
+              php artisan migrate --force &&
+              php artisan config:cache &&
+              php artisan view:cache
+              # route:cache TIDAK dipakai: memicu bug 405 match di deploy subdirektori
+            } && echo DEPLOY_OK'
+
+      - name: Health check
+        run: |
+          sleep 3
+          code=$(curl -s -o /dev/null -w '%{http_code}' "${{ secrets.STG_URL }}login")
+          if [ "$code" != "200" ]; then
+            echo "::error::Health check gagal: /login HTTP $code"
+            exit 1
+          fi
+          echo "Health check OK: /login HTTP $code"

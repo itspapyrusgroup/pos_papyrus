@@ -47,6 +47,12 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('pesanan_penjualan', function (Blueprint $table) {
+            // Tambah kolom fotografer_user_id jika belum ada (DB fresh dari migrasi awal)
+            if (!Schema::hasColumn('pesanan_penjualan', 'fotografer_user_id')) {
+                $table->unsignedBigInteger('fotografer_user_id')->nullable()->after('spv_user_id');
+                $table->foreign('fotografer_user_id')->references('id')->on('users')->onDelete('set null');
+            }
+
             // Tambah kolom cs_user_id jika belum ada (kolom lain sudah ada di production)
             if (!Schema::hasColumn('pesanan_penjualan', 'cs_user_id')) {
                 $table->unsignedBigInteger('cs_user_id')->nullable()->after('fotografer_user_id');
