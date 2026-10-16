@@ -13,13 +13,38 @@
     RewriteCond %{HTTP:x-xsrf-token} .
     RewriteRule .* - [E=HTTP_X_XSRF_TOKEN:%{HTTP:X-XSRF-Token}]
 
+    # Blokir file & folder sensitif (project berada di dalam public_html)
+    RewriteRule ^(\.env.*|\.git|\.gitignore|artisan|composer\.(json|lock)|package(-lock)?\.json|vite\.config\.js|\.htaccess)(/?/.*)?$ - [F,L]
+    RewriteRule ^(app|bootstrap/cache|config|database|resources|routes|tests)/.* - [F,L]
+    RewriteRule ^storage/(app|framework|logs|pail)/.* - [F,L]
+
     # Redirect Trailing Slashes If Not A Folder...
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_URI} (.+)/$
     RewriteRule ^ %1 [L,R=301]
 
-    # Send Requests To Front Controller...
+    # Request directory root langsung ke front controller (hindari mod_dir subrequest 405)
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^$ index.php [L]
+
+    # Serve file fisik yang ada di dalam public/ (assets, storage symlink, dll)
+    RewriteRule ^(.*)$ - [E=PUBTEST:%{DOCUMENT_ROOT}/pos-papyrus-stagging/public/$1]
+    RewriteCond %{ENV:PUBTEST} -f
+    RewriteRule ^(.*)$ public/$1 [L]
+
+    # Selain itu: front controller (root index.php)
     RewriteCond %{REQUEST_FILENAME} !-d
     RewriteCond %{REQUEST_FILENAME} !-f
     RewriteRule ^ index.php [L]
 </IfModule>
+
+# Lindungi dotfiles (.env, .git, dll)
+<FilesMatch "^\.">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>

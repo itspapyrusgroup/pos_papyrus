@@ -11,23 +11,23 @@ var STATIC_CACHE   = 'papyrus-static-v1';
 
 // Halaman utama yang di-cache sehingga bisa dibuka saat offline
 var SHELL_URLS = [
-    '/pos/transaksi-penjualan',
-    '/pos/input-order',
-    '/pos/input-antrian',
-    '/offline'
+    'pos/transaksi-penjualan',
+    'pos/input-order',
+    'pos/input-antrian',
+    'offline'
 ];
 
 // Aset statis penting yang wajib di-cache
 var STATIC_ASSETS = [
-    '/assets/ltr/assets/css/bootstrap.min.css',
-    '/assets/ltr/assets/css/icons.css',
-    '/assets/ltr/assets/css/main.css',
-    '/assets/ltr/assets/js/jquery.min.js',
-    '/assets/ltr/assets/js/bootstrap.bundle.min.js',
-    '/assets/vendor/sweetalert2/sweetalert2.all.min.js',
-    '/assets/vendor/bootstrap-icons/bootstrap-icons.css',
-    '/assets/js/offline-queue.js',
-    '/assets/js/offline-sync.js'
+    'assets/ltr/assets/css/bootstrap.min.css',
+    'assets/ltr/assets/css/icons.css',
+    'assets/ltr/assets/css/main.css',
+    'assets/ltr/assets/js/jquery.min.js',
+    'assets/ltr/assets/js/bootstrap.bundle.min.js',
+    'assets/vendor/sweetalert2/sweetalert2.all.min.js',
+    'assets/vendor/bootstrap-icons/bootstrap-icons.css',
+    'assets/js/offline-queue.js',
+    'assets/js/offline-sync.js'
 ];
 
 /* ---------------------------------------------------------------
@@ -75,8 +75,8 @@ self.addEventListener('fetch', function (event) {
     if (url.origin !== self.location.origin) return;
 
     // Lewati API/data endpoints (jangan cache, biarkan offline-queue.js yang handle)
-    if (url.pathname.startsWith('/api/') ||
-        url.pathname.includes('/data') ||
+    if (url.pathname.includes('/api/') ||
+        url.pathname.includes('/data/') ||
         url.pathname.includes('/sync')) {
         return;
     }
@@ -117,7 +117,7 @@ self.addEventListener('fetch', function (event) {
             return caches.match(req).then(function (cached) {
                 if (cached) return cached;
                 // Tidak ada cache → halaman offline fallback
-                return caches.match('/offline').then(function (offlinePage) {
+                return caches.match('offline').then(function (offlinePage) {
                     return offlinePage || new Response(
                         '<!DOCTYPE html><html><head><meta charset="utf-8"><title>Papyrus POS - Offline</title>' +
                         '<meta name="viewport" content="width=device-width,initial-scale=1">' +
