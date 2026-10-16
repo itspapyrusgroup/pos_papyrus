@@ -29,6 +29,8 @@ return new class extends Migration
             return;
         }
 
-        DB::statement("ALTER TABLE penjualan_void_otps MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL') NOT NULL");
+        // Jangan hapus nilai enum yang mungkin sudah dipakai data OTP historis.
+        // Menyisakan opsi REMOVE aman untuk versi aplikasi yang lebih lama.
+        DB::statement("ALTER TABLE penjualan_void_otps MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL', 'REMOVE') NOT NULL");
     }
 };

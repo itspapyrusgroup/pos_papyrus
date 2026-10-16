@@ -33,6 +33,7 @@ return new class extends Migration {
     {
         Schema::dropIfExists('penjualan_payment_method_logs');
 
-        DB::statement("ALTER TABLE penjualan_void_otps MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL', 'REMOVE') NOT NULL");
+        // Pertahankan CHANGE_METHOD jika sudah tersimpan pada OTP historis.
+        DB::statement("ALTER TABLE penjualan_void_otps MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL', 'REMOVE', 'CHANGE_METHOD') NOT NULL");
     }
 };

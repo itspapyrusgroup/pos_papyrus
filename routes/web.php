@@ -96,6 +96,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/input-antrian/{antrianStudio}/siap', [InputAntrianController::class, 'tandaiSiap'])->name('input-antrian.siap');
 
         Route::get('/input-order', [InputOrderController::class, 'index'])->name('input-order');
+        Route::get('/input-order/user-cari', [InputOrderController::class, 'cariUser'])->name('input-order.user-cari');
         Route::get('/input-order/produk-cari', [InputOrderController::class, 'cariProduk'])->name('input-order.produk-cari');
         Route::get('/input-order/cek-ko', [InputOrderController::class, 'cekKo'])->name('input-order.cek-ko');
         Route::get('/input-order/promosi-tersedia', [InputOrderController::class, 'promosiTersedia'])->name('input-order.promosi-tersedia');
@@ -127,6 +128,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan-promosi', [LaporanPromosiController::class, 'index'])->name('laporan-promosi');
         Route::get('/laporan-customer', [LaporanCustomerController::class, 'index'])->name('laporan-customer');
         Route::get('/members', [MemberController::class, 'index'])->name('members.index');
+        Route::get('/members/cabang-options', [MemberController::class, 'searchCabangOptions'])->name('members.cabang-options');
+        Route::get('/members/referral-codes', [MemberController::class, 'searchReferralCodes'])->name('members.referral-codes');
         Route::get('/laporan-member-referral', [MemberController::class, 'referralReport'])->name('laporan-member-referral');
         Route::post('/members', [MemberController::class, 'store'])->name('members.store');
         Route::put('/members/{member}', [MemberController::class, 'update'])->name('members.update');
@@ -203,6 +206,9 @@ Route::middleware('auth')->group(function () {
         Route::put('/tracking-order/item-check', [TrackingOrderController::class, 'updateItemCheck'])->name('tracking-order.item-check.update');
 
         Route::prefix('konfigurasi')->group(function () {
+            Route::get('/member-referral', [MemberController::class, 'referralSettings'])->name('konfigurasi.member-referral');
+            Route::post('/member-referral/custom', [MemberController::class, 'storeCustomReferralCode'])->name('konfigurasi.member-referral.custom');
+
             Route::get('/perusahaan', function () {
                 return view('pages.master.perusahaan.index');
             })->name('perusahaan.index');

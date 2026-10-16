@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pelanggan;
-use App\Models\PesananPenjualan;
 use App\Services\MemberPhone;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
@@ -24,7 +23,13 @@ class MemberController extends Controller
         ]);
 
         $cabangId = $this->activeCabangId();
-        $query = Pelanggan::query()->where('is_member', true)->where('cabang_id', $cabangId);
+        $selectedCreateCabangIds = array_map('intval', (array) old('cabang_ids', $cabangId ? [$cabangId] : []));
+        $accessibleCabangIds = $this->accessibleCabangIds();
+        $query = Pelanggan::query()->with(['cabangs:id,nama,kode', 'cabang:id,nama,kode'])->where('is_member', true)
+            ->where(function ($builder) use ($cabangId) {
+                $builder->whereHas('cabangs', fn ($branchQuery) => $branchQuery->where('cabang.id', $cabangId))
+                    ->orWhere('cabang_id', $cabangId);
+            });
         if (!empty($validated['q'])) {
             $term = trim($validated['q']);
             $normalized = null;
@@ -46,7 +51,74 @@ class MemberController extends Controller
             'members' => $members,
             'cabangId' => $cabangId,
             'cabangAktif' => $cabangId ? \App\Models\Cabang::query()->find($cabangId) : null,
+            'createCabangs' => $selectedCreateCabangIds
+                ? $this->accessibleCabangQuery()->whereIn('id', $selectedCreateCabangIds)->get(['id', 'nama'])
+                : collect(),
+            'accessibleCabangIds' => $accessibleCabangIds,
         ]);
+    }
+
+    public function searchCabangOptions(Request $request)
+    {
+        $term = trim((string) $request->query('q', ''));
+        $cabangs = $this->accessibleCabangQuery()
+            ->when($term !== '', fn ($query) => $query->where(function ($branchQuery) use ($term) {
+                $branchQuery->where('nama', 'like', '%' . $term . '%')
+                    ->orWhere('kode', 'like', '%' . $term . '%');
+            }))
+            ->limit(20)
+            ->get(['id', 'nama', 'kode']);
+
+        return response()->json(['results' => $cabangs->map(fn ($cabang) => [
+            'id' => $cabang->id,
+            'text' => trim($cabang->kode . ' - ' . $cabang->nama, ' -'),
+        ])->values()]);
+    }
+
+    public function searchReferralCodes(Request $request)
+    {
+        $term = trim((string) $request->query('q', ''));
+        $memberId = $request->integer('member_id') ?: null;
+        if ($memberId) {
+            $member = Pelanggan::query()->where('is_member', true)->whereKey($memberId)->firstOrFail();
+            abort_unless($this->memberBelongsToBranch($member, (int) $this->activeCabangId()), 404);
+        }
+
+        $codes = DB::table('member_referral_codes')
+            ->when($term !== '', fn ($query) => $query->where('code', 'like', '%' . $term . '%'))
+            ->orderBy('code')
+            ->limit(20)
+            ->get(['code']);
+
+        return response()->json(['results' => $codes->map(fn ($row) => ['id' => $row->code, 'text' => $row->code])->values()]);
+    }
+
+    public function referralSettings()
+    {
+        $codes = DB::table('member_referral_codes as codes')
+            ->select('codes.id', 'codes.code', 'codes.created_at')
+            ->selectSub(DB::table('pelanggan as members')->selectRaw('COUNT(*)')->whereColumn('members.referral_code', 'codes.code')->where('members.is_member', true), 'claim_count')
+            ->orderByDesc('codes.id')
+            ->paginate(30);
+        $availableCount = DB::table('member_referral_codes')->count();
+
+        return view('pages.member.referral-settings', compact('codes', 'availableCount'));
+    }
+
+    public function storeCustomReferralCode(Request $request)
+    {
+        $validated = $request->validate([
+            'code' => ['required', 'string', 'max:20', 'regex:/^[A-Z0-9][A-Z0-9-]*$/i', 'unique:member_referral_codes,code'],
+        ]);
+        $code = $this->normalizeReferralCode($validated['code']);
+
+        DB::table('member_referral_codes')->insert([
+            'code' => $code,
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        return redirect()->route('konfigurasi.member-referral')->with('success', 'Kode referral kustom berhasil ditambahkan ke daftar klaim.');
     }
 
     public function store(Request $request)
@@ -57,10 +129,11 @@ class MemberController extends Controller
         try {
             DB::transaction(function () use ($validated, $cabangId) {
                 $phone = MemberPhone::normalize($validated['phone_number']);
+                $referralCode = $this->claimReferralCode($validated['referral_code'] ?? null);
                 $member = Pelanggan::query()->create([
                     'member_id' => (string) Str::uuid(),
                     'member_code' => 'MBR-' . $phone,
-                    'cabang_id' => $cabangId,
+                    'cabang_id' => in_array($cabangId, $validated['cabang_ids'], true) ? $cabangId : $validated['cabang_ids'][0],
                     'is_member' => true,
                     'nama' => trim($validated['nama']),
                     'no_hp' => $phone,
@@ -71,11 +144,12 @@ class MemberController extends Controller
                     'date_of_birth' => $validated['date_of_birth'] ?? null,
                     'gender' => $validated['gender'] ?? null,
                     'membership_status' => 'active',
-                    'referral_code' => $this->normalizeReferralCode($validated['referral_code'] ?? null),
+                    'referral_code' => null,
                 ]);
-                if (!$member->referral_code) {
-                    $member->update(['referral_code' => 'REF-' . str_pad((string) $member->id, 8, '0', STR_PAD_LEFT)]);
+                if ($referralCode) {
+                    $member->update(['referral_code' => $referralCode]);
                 }
+                $member->cabangs()->sync($validated['cabang_ids']);
             });
         } catch (QueryException $exception) {
             if ($this->isUniqueViolation($exception)) return back()->withInput()->withErrors(['phone_number' => 'Nomor HP sudah terdaftar sebagai member.']);
@@ -88,18 +162,25 @@ class MemberController extends Controller
     public function update(Request $request, Pelanggan $member)
     {
         abort_unless($member->is_member, 404);
-        abort_unless((int) $member->cabang_id === (int) $this->activeCabangId(), 404);
+        abort_unless($this->memberBelongsToBranch($member, (int) $this->activeCabangId()), 404);
         $validated = $this->validateMember($request, $member);
+        $accessibleCabangIds = $this->accessibleCabangIds();
+        $assignedOutsideScope = empty($accessibleCabangIds)
+            ? []
+            : $member->cabangs()->whereNotIn('cabang.id', $accessibleCabangIds)->pluck('cabang.id')->map(fn ($id) => (int) $id)->all();
         try {
-            DB::transaction(function () use ($validated, $member) {
+            DB::transaction(function () use ($validated, $member, $assignedOutsideScope) {
                 $phone = MemberPhone::normalize($validated['phone_number']);
+                $referralCode = $this->claimReferralCode($validated['referral_code'] ?? null);
                 $member->update([
+                    'cabang_id' => in_array((int) $member->cabang_id, $validated['cabang_ids'], true) ? (int) $member->cabang_id : $validated['cabang_ids'][0],
                     'nama' => trim($validated['nama']), 'no_hp' => $phone, 'phone_number' => $phone,
                     'email' => $validated['email'] ?? null, 'alamat' => $validated['alamat'] ?? null,
                     'date_of_birth' => $validated['date_of_birth'] ?? null, 'gender' => $validated['gender'] ?? null,
                     'phone_verified' => $phone === $member->phone_number ? $member->phone_verified : false,
-                    'referral_code' => $this->normalizeReferralCode($validated['referral_code'] ?? null) ?: $member->referral_code,
+                    'referral_code' => $referralCode,
                 ]);
+                $member->cabangs()->sync(array_values(array_unique(array_merge($validated['cabang_ids'], $assignedOutsideScope))));
             });
         } catch (QueryException $exception) {
             if ($this->isUniqueViolation($exception)) return back()->withInput()->withErrors(['phone_number' => 'Nomor HP sudah digunakan member lain.']);
@@ -112,7 +193,7 @@ class MemberController extends Controller
     public function status(Request $request, Pelanggan $member)
     {
         abort_unless($member->is_member, 404);
-        abort_unless((int) $member->cabang_id === (int) $this->activeCabangId(), 404);
+        abort_unless($this->memberBelongsToBranch($member, (int) $this->activeCabangId()), 404);
         $validated = $request->validate(['membership_status' => ['required', Rule::in(['active', 'inactive', 'blocked'])]]);
         $member->update(['membership_status' => $validated['membership_status']]);
         return redirect()->route('members.index')->with('success', 'Status member berhasil diperbarui.');
@@ -129,30 +210,40 @@ class MemberController extends Controller
 
         $cabangAktif = $this->activeCabangId();
         abort_if(!$cabangAktif, 422, 'Pilih cabang aktif untuk melihat rekap referral.');
-        $query = PesananPenjualan::query()
-            ->from('pesanan_penjualan as pz')
-            ->leftJoin('pelanggan as member', 'member.id', '=', 'pz.referral_member_id')
-            ->where('member.cabang_id', $cabangAktif)
-            ->where('pz.cabang_id', $cabangAktif)
-            ->whereNotNull('pz.referral_code')
-            ->where('pz.referral_code', '<>', '')
-            ->selectRaw("pz.referral_member_id, pz.referral_code, COALESCE(member.nama, 'Member dihapus') as nama_member, COUNT(pz.id) as transaksi_count, COALESCE(SUM(pz.total), 0) as total_transaksi, COALESCE(SUM(pz.paid_total), 0) as total_dibayar, MIN(pz.created_at) as pertama_dipakai, MAX(pz.created_at) as terakhir_dipakai")
-            ->groupBy('pz.referral_member_id', 'pz.referral_code', 'member.nama');
+        $query = Pelanggan::query()
+            ->where('is_member', true)
+            ->whereHas('cabangs', fn ($branchQuery) => $branchQuery->where('cabang.id', $cabangAktif))
+            ->whereNotNull('referral_code')
+            ->where('referral_code', '<>', '')
+            ->selectRaw('referral_code, COUNT(id) as member_count, MIN(created_at) as pendaftaran_pertama, MAX(created_at) as pendaftaran_terakhir')
+            ->groupBy('referral_code');
 
-        $this->applyCabangScope($query, 'pz.cabang_id');
         if (!empty($validated['cabang_id']) && (int) $validated['cabang_id'] !== (int) $cabangAktif) {
             throw \Illuminate\Validation\ValidationException::withMessages(['cabang_id' => ['Member referral harus direkap dari cabang tempat member terdaftar.']]);
         }
-        if (!empty($validated['referral_code'])) $query->where('pz.referral_code', 'like', '%' . strtoupper(trim($validated['referral_code'])) . '%');
-        if (!empty($validated['date_from'])) $query->whereDate('pz.created_at', '>=', $validated['date_from']);
-        if (!empty($validated['date_to'])) $query->whereDate('pz.created_at', '<=', $validated['date_to']);
+        if (!empty($validated['referral_code'])) $query->where('referral_code', 'like', '%' . strtoupper(trim($validated['referral_code'])) . '%');
+        if (!empty($validated['date_from'])) $query->whereDate('created_at', '>=', $validated['date_from']);
+        if (!empty($validated['date_to'])) $query->whereDate('created_at', '<=', $validated['date_to']);
 
-        $rows = $query->orderByDesc('transaksi_count')->orderBy('pz.referral_code')->paginate(25)->withQueryString();
+        $usedCodesQuery = Pelanggan::query()
+            ->where('is_member', true)
+            ->whereHas('cabangs', fn ($branchQuery) => $branchQuery->where('cabang.id', $cabangAktif))
+            ->whereNotNull('referral_code')
+            ->where('referral_code', '<>', '');
+        if (!empty($validated['referral_code'])) $usedCodesQuery->where('referral_code', 'like', '%' . strtoupper(trim($validated['referral_code'])) . '%');
+        if (!empty($validated['date_from'])) $usedCodesQuery->whereDate('created_at', '>=', $validated['date_from']);
+        if (!empty($validated['date_to'])) $usedCodesQuery->whereDate('created_at', '<=', $validated['date_to']);
+
+        $rows = $query->orderByDesc('member_count')->orderBy('referral_code')->paginate(25)->withQueryString();
+        $referralCodeCount = DB::table('member_referral_codes')->count();
+        $usedReferralCodeCount = (clone $usedCodesQuery)->distinct()->count('referral_code');
 
         return view('pages.member.referral-report', [
             'rows' => $rows,
             'filters' => $validated,
             'cabangAktif' => \App\Models\Cabang::query()->find($cabangAktif),
+            'referralCodeCount' => $referralCodeCount,
+            'usedReferralCodeCount' => $usedReferralCodeCount,
         ]);
     }
 
@@ -165,8 +256,12 @@ class MemberController extends Controller
             'alamat' => ['nullable', 'string', 'max:5000'],
             'date_of_birth' => ['nullable', 'date', 'before_or_equal:today'],
             'gender' => ['nullable', Rule::in(['L', 'P'])],
-            'referral_code' => ['nullable', 'string', 'max:20', 'regex:/^[A-Z0-9][A-Z0-9-]*$/i', Rule::unique('pelanggan', 'referral_code')->ignore($member?->id)],
+            'referral_code' => ['nullable', 'string', 'max:20'],
+            'cabang_ids' => ['required', 'array', 'min:1'],
+            'cabang_ids.*' => ['required', 'integer', 'distinct', 'exists:cabang,id'],
         ]);
+        $validated['cabang_ids'] = array_map('intval', $validated['cabang_ids']);
+        foreach ($validated['cabang_ids'] as $cabangId) $this->ensureCabangAccessible($cabangId);
         $validated['referral_code'] = $this->normalizeReferralCode($validated['referral_code'] ?? null);
         try { MemberPhone::normalize($validated['phone_number']); }
         catch (InvalidArgumentException $exception) { throw \Illuminate\Validation\ValidationException::withMessages(['phone_number' => $exception->getMessage()]); }
@@ -176,10 +271,32 @@ class MemberController extends Controller
         return $validated;
     }
 
+    private function memberBelongsToBranch(Pelanggan $member, int $cabangId): bool
+    {
+        return $member->cabangs()->where('cabang.id', $cabangId)->exists()
+            || (int) $member->cabang_id === $cabangId;
+    }
+
     private function normalizeReferralCode(?string $code): ?string
     {
         $code = strtoupper(trim((string) $code));
         return $code === '' ? null : $code;
+    }
+
+    private function claimReferralCode(?string $code): ?string
+    {
+        $code = $this->normalizeReferralCode($code);
+        if (!$code) return null;
+
+        $query = DB::table('member_referral_codes')->where('code', $code)->lockForUpdate();
+
+        if (!$query->exists()) {
+            throw \Illuminate\Validation\ValidationException::withMessages([
+                'referral_code' => ['Kode referral belum terdaftar di konfigurasi.'],
+            ]);
+        }
+
+        return $code;
     }
 
     private function isUniqueViolation(QueryException $exception): bool

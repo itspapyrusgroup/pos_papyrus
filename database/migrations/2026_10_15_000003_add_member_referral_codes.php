@@ -24,13 +24,28 @@ return new class extends Migration {
 
     public function down(): void
     {
-        Schema::table('pesanan_penjualan', function (Blueprint $table) {
-            $table->dropForeign(['referral_member_id']);
-            $table->dropColumn('referral_member_id');
-        });
-        Schema::table('pelanggan', function (Blueprint $table) {
-            $table->dropUnique(['referral_code']);
-            $table->dropColumn('referral_code');
-        });
+        if (Schema::hasTable('pesanan_penjualan') && Schema::hasColumn('pesanan_penjualan', 'referral_member_id')) {
+            $foreignKey = collect(Schema::getForeignKeys('pesanan_penjualan'))
+                ->first(fn ($key) => ($key['columns'] ?? []) === ['referral_member_id']);
+
+            Schema::table('pesanan_penjualan', function (Blueprint $table) use ($foreignKey) {
+                if ($foreignKey) {
+                    $table->dropForeign($foreignKey['name']);
+                }
+                $table->dropColumn('referral_member_id');
+            });
+        }
+
+        if (Schema::hasTable('pelanggan') && Schema::hasColumn('pelanggan', 'referral_code')) {
+            $uniqueIndex = collect(Schema::getIndexes('pelanggan'))
+                ->first(fn ($index) => ($index['unique'] ?? false) && ($index['columns'] ?? []) === ['referral_code']);
+
+            Schema::table('pelanggan', function (Blueprint $table) use ($uniqueIndex) {
+                if ($uniqueIndex) {
+                    $table->dropUnique($uniqueIndex['name']);
+                }
+                $table->dropColumn('referral_code');
+            });
+        }
     }
 };

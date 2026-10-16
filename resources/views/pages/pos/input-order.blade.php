@@ -149,46 +149,26 @@
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">CS 1</label>
-                            <select id="cs1_user_id" class="form-select single-select w-100" data-placeholder="Pilih CS 1">
+                            <select id="cs1_user_id" class="form-select single-select staff-select w-100" data-placeholder="Cari CS 1">
                                 <option value="">- Pilih CS 1 -</option>
-                                @foreach($csCandidates as $userOption)
-                                    <option value="{{ $userOption->id }}">
-                                        {{ $userOption->name }}{{ $userOption->role?->nama ? ' (' . $userOption->role->nama . ')' : '' }}
-                                    </option>
-                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">CS 2</label>
-                            <select id="cs2_user_id" class="form-select single-select w-100" data-placeholder="Pilih CS 2">
+                            <select id="cs2_user_id" class="form-select single-select staff-select w-100" data-placeholder="Cari CS 2">
                                 <option value="">- Pilih CS 2 -</option>
-                                @foreach($csCandidates as $userOption)
-                                    <option value="{{ $userOption->id }}">
-                                        {{ $userOption->name }}{{ $userOption->role?->nama ? ' (' . $userOption->role->nama . ')' : '' }}
-                                    </option>
-                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">SPV</label>
-                            <select id="spv_user_id" class="form-select single-select w-100" data-placeholder="Pilih SPV">
+                            <select id="spv_user_id" class="form-select single-select staff-select w-100" data-placeholder="Cari SPV">
                                 <option value="">- Pilih SPV -</option>
-                                @foreach($spvCandidates as $userOption)
-                                    <option value="{{ $userOption->id }}">
-                                        {{ $userOption->name }}{{ $userOption->role?->nama ? ' (' . $userOption->role->nama . ')' : '' }}
-                                    </option>
-                                @endforeach
                             </select>
                         </div>
                         <div class="col-md-3">
                             <label class="form-label">Fotografer</label>
-                            <select id="fotografer_user_id" class="form-select single-select w-100" data-placeholder="Pilih Fotografer">
+                            <select id="fotografer_user_id" class="form-select single-select staff-select w-100" data-type="fotografer" data-placeholder="Cari Fotografer">
                                 <option value="">- Pilih Fotografer -</option>
-                                @foreach($fotograferCandidates as $userOption)
-                                    <option value="{{ $userOption->id }}">
-                                        {{ $userOption->name }}{{ $userOption->role?->nama ? ' (' . $userOption->role->nama . ')' : '' }}
-                                    </option>
-                                @endforeach
                             </select>
                         </div>
 
@@ -422,6 +402,7 @@
         const CABANG_ID = parseInt(@json($cabangDefaultId ?? 0), 10);
         const CABANG_LIST = @json(($semuaCabang ?? $cabangTersedia ?? collect())->map(fn($c) => ['id' => $c->id, 'nama' => $c->nama, 'kode' => $c->kode ?? '']));
         const SEARCH_PRODUK_URL = @json(route('input-order.produk-cari'));
+        const SEARCH_USER_URL = @json(route('input-order.user-cari'));
         const CEK_KO_URL = @json(route('input-order.cek-ko'));
         const PROMO_URL = @json(route('input-order.promosi-tersedia'));
         const SIMPAN_ORDER_URL = @json(route('input-order.simpan'));
@@ -437,10 +418,34 @@
         let priceOverrideAuthorizerId = null;
         let searchProductsData = [];
 
-        $('.single-select').select2({
+        $('.single-select:not(.staff-select)').select2({
             theme: 'bootstrap4',
             width: '100%',
             allowClear: true
+        });
+
+        $('.staff-select').each(function () {
+            const $select = $(this);
+            $select.select2({
+                theme: 'bootstrap4',
+                width: '100%',
+                allowClear: true,
+                minimumInputLength: 1,
+                ajax: {
+                    url: SEARCH_USER_URL,
+                    dataType: 'json',
+                    delay: 250,
+                    data: function (params) {
+                        return {
+                            q: params.term || '',
+                            type: $select.data('type') || '',
+                            cabang_id: CABANG_ID
+                        };
+                    },
+                    processResults: function (data) { return data; },
+                    cache: true
+                }
+            });
         });
 
         function cabangOptionsHtml(selectedId) {

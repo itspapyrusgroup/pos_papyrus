@@ -43,40 +43,11 @@ class InputOrderController extends Controller
         $activeCabang = Cabang::query()->find($cabangDefaultId);
         $cabangTersedia = $this->accessibleCabangQuery()->get(['id', 'nama']);
 
-        $userAktif = User::query()
-            ->with([
-                'role:id,nama',
-                'cabang:id,nama',
-                'karyawan:id,user_id,divisi_id,jabatan_id',
-                'karyawan.divisi:id,nama',
-                'karyawan.jabatan:id,nama,level',
-            ])
-            ->where('status', true)
-            ->when($cabangDefaultId > 0, function ($query) use ($cabangDefaultId) {
-                $query->whereHas('cabang', function ($inner) use ($cabangDefaultId) {
-                    $inner->where('cabang.id', $cabangDefaultId);
-                });
-            })
-            ->orderBy('name')
-            ->get(['id', 'name', 'role_id']);
-
-        $studioUsers = $userAktif->filter(function ($user) {
-            $divisiNama = strtoupper(trim((string) ($user->karyawan?->divisi?->nama ?? '')));
-            return $divisiNama === 'STUDIO';
-        })->values();
-
-        $csCandidates = $userAktif->values();
-        $spvCandidates = $userAktif->values();
-        $fotograferCandidates = $studioUsers;
-
         return view('pages.pos.input-order', [
             'cabangDefaultId' => $cabangDefaultId,
             'activeCabang' => $activeCabang,
             'cabangTersedia' => $cabangTersedia,
             'semuaCabang' => Cabang::query()->where('status', true)->orderBy('nama')->get(['id', 'kode', 'nama']),
-            'csCandidates' => $csCandidates,
-            'spvCandidates' => $spvCandidates,
-            'fotograferCandidates' => $fotograferCandidates,
             'canTransaksiBackdate' => (bool) auth()->user()?->hasPermission('pos.transaksi.backdate'),
             'salesModesCabang' => $salesModeCabang->map(function ($item) {
                 return [
@@ -86,6 +57,35 @@ class InputOrderController extends Controller
                 ];
             })->values(),
         ]);
+    }
+
+    public function cariUser(Request $request): JsonResponse
+    {
+        $cabangId = (int) $request->query('cabang_id');
+        $this->ensureCabangAccessible($cabangId);
+        $term = trim((string) $request->query('q', ''));
+        $type = (string) $request->query('type', '');
+
+        if ($cabangId <= 0 || mb_strlen($term) < 1) {
+            return response()->json(['results' => []]);
+        }
+
+        $users = User::query()
+            ->with('role:id,nama')
+            ->where('status', true)
+            ->whereHas('cabang', fn ($query) => $query->where('cabang.id', $cabangId))
+            ->when($type === 'fotografer', fn ($query) => $query->whereHas('karyawan.divisi', function ($divisionQuery) {
+                $divisionQuery->whereRaw('UPPER(TRIM(nama)) = ?', ['STUDIO']);
+            }))
+            ->where('name', 'like', '%' . $term . '%')
+            ->orderBy('name')
+            ->limit(20)
+            ->get(['id', 'name', 'role_id']);
+
+        return response()->json(['results' => $users->map(fn ($user) => [
+            'id' => $user->id,
+            'text' => $user->name . ($user->role?->nama ? ' (' . $user->role->nama . ')' : ''),
+        ])->values()]);
     }
 
     public function cariProduk(Request $request): JsonResponse

@@ -46,4 +46,9 @@ class Pelanggan extends Model
     {
         return $this->belongsTo(Cabang::class, 'cabang_id');
     }
+
+    public function cabangs()
+    {
+        return $this->belongsToMany(Cabang::class, 'member_cabang', 'pelanggan_id', 'cabang_id')->withTimestamps();
+    }
 }

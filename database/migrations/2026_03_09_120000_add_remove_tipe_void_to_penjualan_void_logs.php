@@ -29,6 +29,7 @@ return new class extends Migration
             return;
         }
 
-        DB::statement("ALTER TABLE penjualan_void_logs MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL') NOT NULL");
+        // Data log REMOVE harus tetap valid setelah rollback migrasi.
+        DB::statement("ALTER TABLE penjualan_void_logs MODIFY COLUMN tipe_void ENUM('FULL', 'PARTIAL', 'REMOVE') NOT NULL");
     }
 };

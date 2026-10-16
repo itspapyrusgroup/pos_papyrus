@@ -1609,9 +1609,9 @@ class TransaksiPenjualanController extends Controller
         }
 
         $this->ensureCabangAccessible((int) $validated['cabang_id']);
-        $referralMember = $this->resolveMemberReferralCode($validated['referral_code'] ?? null, (int) $validated['cabang_id']);
+        [$referralMember, $resolvedReferralCode] = $this->resolveMemberReferralCode($validated['referral_code'] ?? null, (int) $validated['cabang_id']);
         $validated['referral_member_id'] = $referralMember?->id;
-        $validated['referral_code'] = $referralMember?->referral_code;
+        $validated['referral_code'] = $resolvedReferralCode;
 
         $allowedMetodePembayaranIds = MetodePembayaran::query()
             ->where('status', true)
@@ -2047,12 +2047,13 @@ class TransaksiPenjualanController extends Controller
         if ($pelanggan && (int) $pesanan->pelanggan_id !== (int) $pelanggan->id) {
             $pesanan->pelanggan_id = $pelanggan->id;
         }
-        if (!empty($validated['referral_member_id'])) {
-            if (($pesanan->referral_member_id && (int) $pesanan->referral_member_id !== (int) $validated['referral_member_id'])
-                || ($pesanan->referral_code && strtoupper((string) $pesanan->referral_code) !== strtoupper((string) $validated['referral_code']))) {
+        if (!empty($validated['referral_code'])) {
+            if ($pesanan->referral_code && strtoupper((string) $pesanan->referral_code) !== strtoupper((string) $validated['referral_code'])) {
                 throw ValidationException::withMessages(['referral_code' => ['Kode referral order ini sudah ditetapkan dan tidak dapat diganti.']]);
             }
-            $pesanan->referral_member_id = (int) $validated['referral_member_id'];
+            if (!$pesanan->referral_member_id && !empty($validated['referral_member_id'])) {
+                $pesanan->referral_member_id = (int) $validated['referral_member_id'];
+            }
             $pesanan->referral_code = (string) $validated['referral_code'];
         }
 
@@ -2619,7 +2620,8 @@ class TransaksiPenjualanController extends Controller
             ->where(function ($query) use ($validated) {
                 $query->where('is_member', false)
                     ->orWhereNull('is_member')
-                    ->orWhere('cabang_id', (int) ($validated['cabang_id'] ?? 0));
+                    ->orWhere('cabang_id', (int) ($validated['cabang_id'] ?? 0))
+                    ->orWhereHas('cabangs', fn ($branchQuery) => $branchQuery->where('cabang.id', (int) ($validated['cabang_id'] ?? 0)));
             })
             ->first();
 
@@ -2635,23 +2637,28 @@ class TransaksiPenjualanController extends Controller
         ]);
     }
 
-    private function resolveMemberReferralCode(?string $code, int $cabangId): ?Pelanggan
+    private function resolveMemberReferralCode(?string $code, int $cabangId): array
     {
         $code = strtoupper(trim((string) $code));
-        if ($code === '') return null;
+        if ($code === '') return [null, null];
 
-        $member = Pelanggan::query()
+        $members = Pelanggan::query()
             ->where('referral_code', $code)
             ->where('is_member', true)
             ->where('membership_status', 'active')
-            ->where('cabang_id', $cabangId)
-            ->first();
+            ->where(function ($query) use ($cabangId) {
+                $query->where('cabang_id', $cabangId)
+                    ->orWhereHas('cabangs', fn ($branchQuery) => $branchQuery->where('cabang.id', $cabangId));
+            })
+            ->orderBy('id')
+            ->limit(2)
+            ->get();
 
-        if (!$member) {
+        if ($members->isEmpty()) {
             throw ValidationException::withMessages(['referral_code' => ['Kode referral member tidak ditemukan atau tidak aktif.']]);
         }
 
-        return $member;
+        return [$members->count() === 1 ? $members->first() : null, $code];
     }
 
     private function createPayments(array $payments, ?int $pesananId, ?int $currentUserId = null, ?int $shiftKasirId = null, ?Carbon $paidAt = null): float

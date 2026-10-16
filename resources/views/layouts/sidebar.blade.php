@@ -67,6 +67,7 @@
     ['konfigurasi.tracking.view', 'konfigurasi.tracking'],
     ['konfigurasi.studio.view', 'konfigurasi.studio'],
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
+    ['member.update', 'konfigurasi.member-referral'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
     ['finance.metode_pembayaran.view', 'metode-pembayaran'],
     ['paket.master.read', 'paket.list'],
@@ -98,6 +99,7 @@
     ['konfigurasi.tracking.view', 'konfigurasi.tracking'],
     ['konfigurasi.studio.view', 'konfigurasi.studio'],
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
+    ['member.update', 'konfigurasi.member-referral'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
     ['finance.metode_pembayaran.view', 'metode-pembayaran'],
   ]);
@@ -327,6 +329,11 @@
               @if($canRoute('konfigurasi.karyawan.read', 'konfigurasi.karyawan'))
                 <li class="{{ request()->is('konfigurasi/karyawan') ? 'mm-active' : '' }}">
                   <a href="{{ route('konfigurasi.karyawan') }}"><i class="bi bi-circle"></i>&nbsp;Karyawan</a>
+                </li>
+              @endif
+              @if($canRoute('member.update', 'konfigurasi.member-referral'))
+                <li class="{{ request()->is('konfigurasi/member-referral') ? 'mm-active' : '' }}">
+                  <a href="{{ route('konfigurasi.member-referral') }}"><i class="bi bi-circle"></i>&nbsp;Kode Referral Member</a>
                 </li>
               @endif
               @if($canRoute('konfigurasi.role_user.read', 'konfigurasi.role-karyawan'))
