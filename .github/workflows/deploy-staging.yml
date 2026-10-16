@@ -27,11 +27,24 @@ jobs:
           SSH_HOST_KEY: ${{ secrets.STG_SSH_HOST_KEY }}
         run: |
           mkdir -p ~/.ssh
+
+          if [ -z "$SSH_KEY" ]; then
+            echo "::error::Secret STG_SSH_PRIVATE_KEY kosong / belum diisi."
+            exit 1
+          fi
           printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
           chmod 600 ~/.ssh/id_ed25519
-          key=$(printf '%s' "$SSH_HOST_KEY" | sed -E 's/^\[[^]]+\]:[0-9]+[[:space:]]+//; s/^[^ ]+[[:space:]]+//')
-          printf '[%s]:%s %s\n' "$SSH_HOST" "$SSH_PORT" "$key" > ~/.ssh/known_hosts
+
+          if ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then
+            echo "known_hosts diisi via ssh-keyscan"
+          else
+            key=$(printf '%s' "$SSH_HOST_KEY" | sed -E 's/^\[[^]]+\]:[0-9]+[[:space:]]+//; s/^[^ ]+[[:space:]]+//')
+            printf '[%s]:%s %s\n' "$SSH_HOST" "$SSH_PORT" "$key" > ~/.ssh/known_hosts
+            echo "known_hosts diisi dari secret STG_SSH_HOST_KEY"
+          fi
           chmod 600 ~/.ssh/known_hosts
+
+          ssh -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=15 "${{ secrets.STG_SSH_USER }}@$SSH_HOST" 'echo SSH_CONN_OK'
 
       - name: Deploy via rsync
         run: |
