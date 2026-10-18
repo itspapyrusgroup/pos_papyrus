@@ -2826,7 +2826,9 @@ class TransaksiPenjualanController extends Controller
         $kartuStok = KartuStok::query()->create([
             'produk_id' => $produkId,
             'cabang_id' => $cabangId,
-            'tipe_mutasi' => 'RETUR_PENJUALAN', // Assuming returning to active stock
+            // kartu_stok.tipe_mutasi only accepts PEMBELIAN, PENJUALAN, RETUR, ADJUSTMENT.
+            // Releasing a reservation changes qty_on_order, not physical stock, so classify it as an adjustment.
+            'tipe_mutasi' => 'ADJUSTMENT',
             'referensi_tipe' => 'pesanan_penjualan',
             'referensi_id' => $referensiId,
             'qty_masuk' => 0,
