@@ -2070,6 +2070,7 @@ class TransaksiPenjualanController extends Controller
                 'cabang_id' => $itemCabangId,
                 'produk_id' => $item['produk_id'],
                 'paket_id' => $item['paket_id'],
+                'custom_paket_items' => !empty($item['custom_paket_items']) ? $item['custom_paket_items'] : null,
                 'shift_kasir_id' => $shiftKasirId,
                 'kasir_user_id' => $currentUserId,
                 'qty' => $item['qty'],
@@ -2106,9 +2107,12 @@ class TransaksiPenjualanController extends Controller
                 ->where('id', $reqItem['id'])
                 ->first();
 
-            if ($existingItem && (float) $reqItem['qty'] !== (float) $existingItem->qty) {
+            if ($existingItem && !$existingItem->is_void && (float) $reqItem['qty'] !== (float) $existingItem->qty) {
                 $qtyBaru = max(0, (float) $reqItem['qty']);
                 $qtyLama = (float) $existingItem->qty;
+                if ($qtyLama <= 0) {
+                    continue;
+                }
                 $diffQty = $qtyBaru - $qtyLama;
 
                 $hargaSatuan = (float) $existingItem->harga;
