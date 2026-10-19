@@ -134,6 +134,7 @@ jobs:
         run: |
           ssh -p ${{ secrets.PRD_SSH_PORT }} -o BatchMode=yes \
             "${{ secrets.PRD_SSH_USER }}@${{ secrets.PRD_SSH_HOST }}" 'cd ${{ secrets.PRD_DEPLOY_PATH }} && {
+              rm -f bootstrap/cache/packages.php bootstrap/cache/services.php;
               mkdir -p storage/app/public storage/framework/cache storage/framework/sessions storage/framework/views storage/logs bootstrap/cache;
               [ -e public/storage ] || ln -sfn ../storage/app/public public/storage;
               if [ ! -e storage/app/public/logo/logo-papyrus-bulat.png ] && [ -e resources/branding/logo-papyrus-bulat.png ]; then
