@@ -111,6 +111,9 @@ class InputAntrianController extends Controller
             'studio_ids' => ['required', 'array', 'min:1'],
             'studio_ids.*' => ['required', 'integer', 'exists:studio,id'],
             'catatan' => ['nullable', 'string', 'max:500'],
+            'deskripsi_background' => ['required', 'string', 'max:500'],
+            'kostum' => ['nullable', 'string', 'max:500'],
+            'jumlah_orang_difoto' => ['required', 'integer', 'min:1', 'max:100'],
         ]);
 
         $tanggalAntrian = Carbon::parse((string) $validated['tanggal_antrian'])->toDateString();
@@ -172,6 +175,9 @@ class InputAntrianController extends Controller
         $duplicateStudios = collect();
         $createdCount = 0;
         $catatan = !empty($validated['catatan']) ? trim((string) $validated['catatan']) : null;
+        $deskripsiBackground = !empty($validated['deskripsi_background']) ? trim((string) $validated['deskripsi_background']) : null;
+        $kostum = !empty($validated['kostum']) ? trim((string) $validated['kostum']) : null;
+        $jumlahOrangDifoto = (int) $validated['jumlah_orang_difoto'];
 
         DB::transaction(function () use (
             $studioIds,
@@ -181,6 +187,9 @@ class InputAntrianController extends Controller
             $pesananId,
             $ko,
             $catatan,
+            $deskripsiBackground,
+            $kostum,
+            $jumlahOrangDifoto,
             &$duplicateStudios,
             &$createdCount
         ) {
@@ -218,6 +227,9 @@ class InputAntrianController extends Controller
                     'nomor_antrian' => $this->nextQueueNumber($cabangId, $studioId, $tanggalAntrian),
                     'status' => 'WAITING',
                     'catatan' => $catatan,
+                    'deskripsi_background' => $deskripsiBackground,
+                    'kostum' => $kostum,
+                    'jumlah_orang_difoto' => $jumlahOrangDifoto,
                 ]);
 
                 $createdCount++;
@@ -476,6 +488,7 @@ class InputAntrianController extends Controller
                     'no_ko' => $ko,
                     'nama_pelanggan' => $namaPelanggan,
                     'catatan' => (string) ($antrian->catatan ?? ''),
+                    'deskripsi_background' => (string) ($antrian->deskripsi_background ?? ''),
                     'color' => $color,
                     'is_ready' => (bool) $antrian->is_ready,
                     'is_locked' => $this->isLockedQueue($antrian),

@@ -102,6 +102,18 @@
                             <textarea id="modal_catatan" class="form-control" rows="2" placeholder="Masukkan catatan untuk antrian studio ini..."></textarea>
                         </div>
                         <div class="col-12">
+                            <label class="form-label">Deskripsi Background <span class="text-danger">*</span></label>
+                            <textarea id="modal_deskripsi_background" class="form-control" rows="2" maxlength="500" required placeholder="Contoh: background putih polos, tema ulang tahun..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Kostum <span class="text-muted">(Opsional)</span></label>
+                            <textarea id="modal_kostum" class="form-control" rows="2" maxlength="500" placeholder="Masukkan kostum yang akan digunakan..."></textarea>
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Jumlah Orang yang Difoto <span class="text-danger">*</span></label>
+                            <input type="number" id="modal_jumlah_orang_difoto" class="form-control" min="1" max="100" step="1" required placeholder="Masukkan jumlah orang">
+                        </div>
+                        <div class="col-12">
                             <label class="form-label">Item KO</label>
                             <div class="border rounded p-2 bg-light" id="modal_ko_items">-</div>
                         </div>
@@ -378,6 +390,9 @@
                         $('#modal_nama_pelanggan').val(selectedKo.nama_pelanggan || '-');
                         $('#modal_tanggal_antrian').val($('#filter_tanggal_antrian').val());
                         $('#modal_catatan').val('');
+                        $('#modal_deskripsi_background').val('');
+                        $('#modal_kostum').val('');
+                        $('#modal_jumlah_orang_difoto').val('');
 
                         const studioSelect = $('#modal_studio_ids');
                         studioSelect.empty();
@@ -418,6 +433,9 @@
 
             const studioIds = $('#modal_studio_ids').val() || [];
             const tanggalAntrian = $('#modal_tanggal_antrian').val();
+            const deskripsiBackground = ($('#modal_deskripsi_background').val() || '').trim();
+            const kostum = ($('#modal_kostum').val() || '').trim();
+            const jumlahOrangDifoto = parseInt($('#modal_jumlah_orang_difoto').val() || '0', 10);
             const today = todayJakarta();
 
             if (!tanggalAntrian) {
@@ -432,6 +450,16 @@
                 Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Pilih minimal satu studio.' });
                 return;
             }
+            if (!deskripsiBackground) {
+                Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Deskripsi background wajib diisi.' });
+                $('#modal_deskripsi_background').trigger('focus');
+                return;
+            }
+            if (!Number.isInteger(jumlahOrangDifoto) || jumlahOrangDifoto < 1 || jumlahOrangDifoto > 100) {
+                Swal.fire({ icon: 'warning', title: 'Perhatian', text: 'Jumlah orang yang difoto wajib diisi minimal 1 orang.' });
+                $('#modal_jumlah_orang_difoto').trigger('focus');
+                return;
+            }
 
                 $.ajax({
                     url: ENQUEUE_URL,
@@ -443,6 +471,9 @@
                         tanggal_antrian: tanggalAntrian,
                         studio_ids: studioIds.map((id) => parseInt(id, 10)),
                         catatan: ($('#modal_catatan').val() || '').trim() || null,
+                        deskripsi_background: deskripsiBackground,
+                        kostum: kostum || null,
+                        jumlah_orang_difoto: jumlahOrangDifoto,
                     }),
                 }).done((response) => {
                     modal.hide();

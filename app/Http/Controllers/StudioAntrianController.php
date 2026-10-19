@@ -294,6 +294,20 @@ class StudioAntrianController extends Controller
         $this->validateAntrianAccess($antrianStudio, $cabangId);
         $tanggalAntrian = $this->resolveTanggalAntrian($request);
 
+        $activeSessionExists = AntrianStudio::query()
+            ->where('cabang_id', $cabangId)
+            ->where('studio_id', (int) $antrianStudio->studio_id)
+            ->whereNotNull('start_at')
+            ->whereNull('end_at')
+            ->where('id', '!=', $antrianStudio->id)
+            ->whereHas('bookingStudio', fn ($q) => $q->whereDate('tanggal_booking', $tanggalAntrian))
+            ->exists();
+        if ($activeSessionExists) {
+            throw ValidationException::withMessages([
+                'antrian' => ['Selesaikan sesi studio yang sedang berjalan sebelum memanggil antrian lain.'],
+            ]);
+        }
+
         $antrianStudio->load([
             'studio:id,nama',
             'bookingStudio.pesananPenjualan.kantongOrder:id,pesanan_penjualan_id,nomor_ko',
@@ -330,6 +344,20 @@ class StudioAntrianController extends Controller
         $cabangId = (int) ($this->activeCabangId() ?? 0);
         $this->validateAntrianAccess($antrianStudio, $cabangId);
         $tanggalAntrian = $this->resolveTanggalAntrian($request);
+
+        $activeSessionExists = AntrianStudio::query()
+            ->where('cabang_id', $cabangId)
+            ->where('studio_id', (int) $antrianStudio->studio_id)
+            ->whereNotNull('start_at')
+            ->whereNull('end_at')
+            ->where('id', '!=', $antrianStudio->id)
+            ->whereHas('bookingStudio', fn ($q) => $q->whereDate('tanggal_booking', $tanggalAntrian))
+            ->exists();
+        if ($activeSessionExists) {
+            throw ValidationException::withMessages([
+                'antrian' => ['Selesaikan sesi studio yang sedang berjalan sebelum memulai antrian lain.'],
+            ]);
+        }
 
         DB::transaction(function () use ($antrianStudio) {
             if (!$antrianStudio->start_at) {
@@ -520,6 +548,11 @@ class StudioAntrianController extends Controller
                 'no_ko' => (string) ($order->kantongOrder?->nomor_ko ?? '-'),
                 'nama_pelanggan' => (string) ($order->customer_name ?: ($order->pelanggan?->nama ?? '-')),
                 'studio_nama' => (string) ($antrianStudio->studio?->nama ?? '-'),
+                'nomor_antrian' => (int) $antrianStudio->nomor_antrian,
+                'catatan' => (string) ($antrianStudio->catatan ?? ''),
+                'deskripsi_background' => (string) ($antrianStudio->deskripsi_background ?? ''),
+                'kostum' => (string) ($antrianStudio->kostum ?? ''),
+                'jumlah_orang_difoto' => (int) ($antrianStudio->jumlah_orang_difoto ?? 0),
                 'start_at' => optional($antrianStudio->start_at)->format('Y-m-d H:i:s'),
                 'end_at' => optional($antrianStudio->end_at)->format('Y-m-d H:i:s'),
             ],

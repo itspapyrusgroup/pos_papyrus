@@ -87,7 +87,20 @@
         </div>
     </div>
 
-    <div class="row g-3" id="studio_board"></div>
+    <div class="row g-3 align-items-start">
+        <div class="col-xl-6">
+            <div class="row g-3" id="studio_board"></div>
+        </div>
+        <div class="col-xl-6 d-none" id="queue_detail_column">
+            <div class="card mb-3" id="queue_detail_card">
+                <div class="card-header d-flex justify-content-between align-items-center">
+                    <strong>Detail Antrian yang Dipanggil</strong>
+                    <button type="button" class="btn-close" id="btn_close_queue_detail" aria-label="Tutup"></button>
+                </div>
+                <div class="card-body" id="queue_detail_card_body"></div>
+            </div>
+        </div>
+    </div>
 
     {{-- Toast Container untuk Notifikasi Antrian Baru (Stack di Pojok Kanan) --}}
     <div class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090; margin-top: 55px;" id="queueToastContainer"></div>
@@ -119,6 +132,7 @@
             let boardData = @json($boardData ?? []);
             let lastBoardSignature = '';
             let currentTrackingQueueId = null;
+            let lockedDetailQueueId = null;
             let eventSource = null;
             let fallbackPollingId = null;
             let isSseConnected = false;
@@ -236,6 +250,7 @@
                 board.empty();
 
                 (data || []).forEach((studio) => {
+                    const activeQueueId = (studio.items || []).find((item) => item.start_at && !item.end_at)?.id || null;
                     const rows = (studio.items || []).map((item) => `
                         <tr class="${rowClass(item.color)}">
                             <td>${item.nomor_antrian}</td>
@@ -248,8 +263,9 @@
                             <td><span class="queue-timer" data-seconds="${parseInt(item.duration_seconds || 0, 10)}" data-running="${item.start_at && !item.end_at ? '1' : '0'}">${formatSeconds(item.duration_seconds || 0)}</span></td>
                             <td class="text-end">
                                 <div class="btn-group btn-group-sm">
-                                    ${!item.start_at ? `<button type="button" class="btn btn-outline-primary btn-call" data-id="${item.id}">Panggil</button>` : ''}
-                                    ${!item.start_at ? `<button type="button" class="btn btn-outline-warning btn-start" data-id="${item.id}">Start</button>` : ''}
+                                    <button type="button" class="btn btn-outline-secondary btn-detail" data-id="${item.id}" ${activeQueueId && parseInt(item.id, 10) !== parseInt(activeQueueId, 10) ? 'disabled title="Detail sesi aktif terkunci sampai End"' : ''}>Lihat Detail</button>
+                                    ${!item.start_at ? `<button type="button" class="btn btn-outline-primary btn-call" data-id="${item.id}" ${activeQueueId ? 'disabled title="Selesaikan sesi aktif terlebih dahulu"' : ''}>Panggil</button>` : ''}
+                                    ${!item.start_at ? `<button type="button" class="btn btn-outline-warning btn-start" data-id="${item.id}" ${activeQueueId ? 'disabled title="Selesaikan sesi aktif terlebih dahulu"' : ''}>Start</button>` : ''}
                                     ${item.start_at && !item.end_at ? `<button type="button" class="btn btn-outline-success btn-end" data-id="${item.id}">End</button>` : ''}
                                 </div>
                             </td>
@@ -257,7 +273,7 @@
                     `).join('');
 
                     const html = `
-                        <div class="col-xl-6">
+                        <div class="col-12">
                             <div class="card h-100">
                                 <div class="card-header bg-light"><strong>${escapeHtml(studio.studio_nama)}</strong></div>
                                 <div class="card-body p-2">
@@ -327,6 +343,18 @@
 
             function setBoardData(nextBoard, forceRender = false) {
                 const next = nextBoard || [];
+                if (lockedDetailQueueId) {
+                    const lockedQueueStillActive = next.some((studio) =>
+                        (studio.items || []).some((item) =>
+                            parseInt(item.id, 10) === lockedDetailQueueId && item.start_at && !item.end_at
+                        )
+                    );
+                    if (!lockedQueueStillActive) {
+                        lockedDetailQueueId = null;
+                        $('#btn_close_queue_detail').prop('disabled', false).removeAttr('title');
+                        $('#queue_detail_column').addClass('d-none');
+                    }
+                }
                 const signature = boardSignature(next);
                 if (!forceRender && signature === lastBoardSignature) {
                     return false;
@@ -440,6 +468,53 @@
                     <div class="mb-3"><strong>Studio:</strong> ${escapeHtml(queue.studio_nama || '-')}</div>
                     ${groupsHtml || '<div class="text-muted">Tidak ada item order untuk KO ini.</div>'}
                 `);
+            }
+
+            function renderQueueDetailCard(payload) {
+                const queue = payload?.queue || {};
+                const groups = payload?.groups || [];
+                const groupsHtml = groups.map((group) => {
+                    const rows = (group.paket_items || []).map((item, index) => `
+                        <tr>
+                            <td>${index + 1}</td>
+                            <td>${escapeHtml(item.nama || '-')}</td>
+                            <td>${escapeHtml(item.tracking_nama || '-')}</td>
+                            <td class="text-end">${item.total_qty || 0}</td>
+                        </tr>
+                    `).join('');
+                    return `
+                        <div class="mb-3">
+                            <div class="fw-semibold mb-1">${escapeHtml(group.paket_nama || 'Item Order')} <span class="text-muted fw-normal">(Qty: ${group.order_qty || 0})</span></div>
+                            <div class="table-responsive"><table class="table table-sm table-bordered mb-0">
+                                <thead><tr><th>#</th><th>Item</th><th>Tracking</th><th class="text-end">Qty</th></tr></thead>
+                                <tbody>${rows || '<tr><td colspan="4" class="text-center text-muted">Tidak ada detail item.</td></tr>'}</tbody>
+                            </table></div>
+                        </div>
+                    `;
+                }).join('');
+
+                $('#queue_detail_card_body').html(`
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-3"><span class="text-muted">No. Antrian</span><div class="fw-semibold">${escapeHtml(queue.nomor_antrian || '-')}</div></div>
+                        <div class="col-md-3"><span class="text-muted">No KO</span><div class="fw-semibold">${escapeHtml(queue.no_ko || '-')}</div></div>
+                        <div class="col-md-3"><span class="text-muted">Pelanggan</span><div class="fw-semibold">${escapeHtml(queue.nama_pelanggan || '-')}</div></div>
+                        <div class="col-md-3"><span class="text-muted">Studio</span><div class="fw-semibold">${escapeHtml(queue.studio_nama || '-')}</div></div>
+                        <div class="col-md-3"><span class="text-muted">Jumlah Orang Difoto</span><div class="fw-semibold">${escapeHtml(queue.jumlah_orang_difoto || '-')} orang</div></div>
+                    </div>
+                    ${queue.catatan ? `<div class="alert alert-light border py-2 mb-2"><strong>Catatan:</strong> ${escapeHtml(queue.catatan)}</div>` : ''}
+                    ${queue.deskripsi_background ? `<div class="alert alert-info py-2 mb-3"><strong>Deskripsi Background:</strong> ${escapeHtml(queue.deskripsi_background)}</div>` : ''}
+                    ${queue.kostum ? `<div class="alert alert-warning py-2 mb-3"><strong>Kostum:</strong> ${escapeHtml(queue.kostum)}</div>` : ''}
+                    ${groupsHtml || '<div class="text-muted">Tidak ada detail item order.</div>'}
+                `);
+                $('#queue_detail_column').removeClass('d-none');
+            }
+
+            function loadQueueDetailCard(queueId) {
+                $('#queue_detail_column').removeClass('d-none');
+                $('#queue_detail_card_body').html('<div class="text-muted">Memuat detail antrian...</div>');
+                $.get(`${URL_TRACKING_DETAIL_BASE}/${queueId}/tracking-detail`)
+                    .done(renderQueueDetailCard)
+                    .fail(() => $('#queue_detail_card_body').html('<div class="text-danger">Gagal memuat detail antrian.</div>'));
             }
 
             function loadTrackingDetail(queueId, silentError = false) {
@@ -579,18 +654,40 @@
                 });
             });
 
+            $('#studio_board').on('click', '.btn-detail', function () {
+                loadQueueDetailCard($(this).data('id'));
+            });
+
+            $('#btn_close_queue_detail').on('click', function () {
+                if (lockedDetailQueueId) return;
+                $('#queue_detail_column').addClass('d-none');
+            });
+
             $('#studio_board').on('click', '.btn-start', function () {
                 const id = $(this).data('id');
-                postAction(`${URL_CALL}/${id}/start`);
+                postAction(`${URL_CALL}/${id}/start`, (response) => {
+                    lockedDetailQueueId = parseInt(id, 10);
+                    $('#btn_close_queue_detail').prop('disabled', true).attr('title', 'Detail terkunci sampai sesi di-End');
+                    loadQueueDetailCard(id);
+                    Swal.fire({ icon: 'success', title: 'Sesi Dimulai', text: response.message || 'Sesi foto dimulai.' });
+                });
             });
 
             $('#studio_board').on('click', '.btn-end', function () {
                 const id = $(this).data('id');
-                postAction(`${URL_CALL}/${id}/end`);
+                postAction(`${URL_CALL}/${id}/end`, (response) => {
+                    if (lockedDetailQueueId === parseInt(id, 10)) {
+                        lockedDetailQueueId = null;
+                        $('#btn_close_queue_detail').prop('disabled', false).removeAttr('title');
+                        $('#queue_detail_column').addClass('d-none');
+                    }
+                    Swal.fire({ icon: 'success', title: 'Sesi Selesai', text: response.message || 'Sesi foto selesai.' });
+                });
             });
 
             $('#studio_board').on('click', '.btn-open-tracking', function () {
                 const id = $(this).data('id');
+                $('#modal_tracking_ko .modal-title').text('Tracking Order Dari Studio');
                 loadTrackingDetail(id, false);
                 modalTrackingKo.show();
             });
@@ -621,6 +718,12 @@
             });
 
             setBoardData(boardData, true);
+            const activeQueue = (boardData || []).flatMap((studio) => studio.items || []).find((item) => item.start_at && !item.end_at);
+            if (activeQueue) {
+                lockedDetailQueueId = parseInt(activeQueue.id, 10);
+                $('#btn_close_queue_detail').prop('disabled', true).attr('title', 'Detail terkunci sampai sesi di-End');
+                loadQueueDetailCard(activeQueue.id);
+            }
             connectStream();
 
             window.addEventListener('beforeunload', () => {
