@@ -397,6 +397,24 @@ class TransaksiPenjualanController extends Controller
         $grossPenjualanFinal = (float) $revenueItemsQuery
             ->selectRaw('COALESCE(SUM(' . $this->netSubtotalPerItemSql() . '), 0) as total')
             ->value('total');
+        $barangJasaItemsQuery = (clone $revenueItemsQuery)
+            ->whereNull('paket_id')
+            ->whereNotNull('produk_id');
+        $paketItemsQuery = (clone $revenueItemsQuery)->whereNotNull('paket_id');
+        $rekapBarangJasa = [
+            'jenis' => (int) (clone $barangJasaItemsQuery)->distinct()->count('produk_id'),
+            'qty' => (float) (clone $barangJasaItemsQuery)->sum('qty'),
+            'total' => (float) (clone $barangJasaItemsQuery)
+                ->selectRaw('COALESCE(SUM(' . $this->netSubtotalPerItemSql() . '), 0) as total')
+                ->value('total'),
+        ];
+        $rekapPaket = [
+            'jenis' => (int) (clone $paketItemsQuery)->distinct()->count('paket_id'),
+            'qty' => (float) (clone $paketItemsQuery)->sum('qty'),
+            'total' => (float) (clone $paketItemsQuery)
+                ->selectRaw('COALESCE(SUM(' . $this->netSubtotalPerItemSql() . '), 0) as total')
+                ->value('total'),
+        ];
         $netPenjualanPembayaran = $paidGrossTotal;
         $sisaPiutangFinal = max($grossPenjualanFinal - $netPenjualanPembayaran, 0);
 
@@ -481,6 +499,8 @@ class TransaksiPenjualanController extends Controller
                 'paid_void_total' => $paidVoidTotal,
                 'balance' => $sisaPiutangFinal,
             ],
+            'rekapBarangJasa' => $rekapBarangJasa,
+            'rekapPaket' => $rekapPaket,
             'paymentDaily' => $paymentDaily,
             'voidDaily' => $voidDaily,
         ]);

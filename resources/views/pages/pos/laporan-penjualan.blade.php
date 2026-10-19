@@ -176,6 +176,33 @@
     </div>
 </div>
 
+<div class="row g-3 mb-3">
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <small class="text-muted">Rekap Barang/Jasa</small>
+                <div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
+                    <div><small class="text-muted">Jenis</small><h6 class="mb-0">{{ number_format((int) $rekapBarangJasa['jenis'], 0, ',', '.') }}</h6></div>
+                    <div><small class="text-muted">Kuantitas</small><h6 class="mb-0">{{ rtrim(rtrim(number_format((float) $rekapBarangJasa['qty'], 2, ',', '.'), '0'), ',') }}</h6></div>
+                    <div><small class="text-muted">Total Penjualan</small><h6 class="mb-0">Rp {{ number_format((float) $rekapBarangJasa['total'], 0, ',', '.') }}</h6></div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-body">
+                <small class="text-muted">Rekap Paket</small>
+                <div class="d-flex flex-wrap justify-content-between gap-2 mt-2">
+                    <div><small class="text-muted">Jenis</small><h6 class="mb-0">{{ number_format((int) $rekapPaket['jenis'], 0, ',', '.') }}</h6></div>
+                    <div><small class="text-muted">Kuantitas</small><h6 class="mb-0">{{ rtrim(rtrim(number_format((float) $rekapPaket['qty'], 2, ',', '.'), '0'), ',') }}</h6></div>
+                    <div><small class="text-muted">Total Penjualan</small><h6 class="mb-0">Rp {{ number_format((float) $rekapPaket['total'], 0, ',', '.') }}</h6></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
 <div class="card mb-3">
     <div class="card-body table-responsive">
         <h6 class="mb-3">Ringkasan Pendapatan Harian (berdasarkan Tanggal Bayar)</h6>
