@@ -937,6 +937,20 @@ class TransaksiPenjualanController extends Controller
         ]);
     }
 
+    public function laporanRekapGabungan(Request $request)
+    {
+        $barangJasa = $this->laporanRekapBarangJasa($request)->getData();
+        $paket = $this->laporanRekapPaket($request)->getData();
+
+        return view('pages.pos.laporan-rekap-penjualan', [
+            'barangJasaRows' => $barangJasa['rekapRows'],
+            'paketRows' => $paket['rekapRows'],
+            'cabangs' => $barangJasa['cabangs'],
+            'barangJasaSummary' => $barangJasa['summary'],
+            'paketSummary' => $paket['summary'],
+        ]);
+    }
+
     public function laporanRekapPaket(Request $request)
     {
         $cabangId = $this->resolveCabangFilter($request);
