@@ -816,7 +816,7 @@
                         const count = item.custom_paket_items ? item.custom_paket_items.length : 0;
                         paketButtonHtml = `
                             <div class="mt-1">
-                                <button type="button" class="btn btn-sm btn-outline-info btn-toggle-paket-collapse" data-index="${idx}">
+                                <button type="button" class="btn btn-sm btn-outline-info btn-toggle-paket-details" data-index="${idx}">
                                     <i class="bi bi-box-seam me-1"></i> Rincian Paket (<span class="paket-count">${count}</span>) <i class="bi bi-chevron-${item.expanded ? 'up' : 'down'} ms-1"></i>
                                 </button>
                                 <span class="badge bg-secondary badge-customized ${item.is_customized ? '' : 'd-none'} ms-1">Customized</span>
@@ -910,12 +910,13 @@
         }
 
         // Toggle Paket Collapse
-        $(document).on('click', '.btn-toggle-paket-collapse', function () {
-            if (cartItems[idx]) {
-                syncCartFromDom();
-                cartItems[idx].expanded = !cartItems[idx].expanded;
-                renderCart();
-            }
+        $(document).on('click', '.btn-toggle-paket-details', function () {
+            const idx = parseInt($(this).data('index'), 10);
+            if (Number.isNaN(idx) || !cartItems[idx]) return;
+
+            syncCartFromDom();
+            cartItems[idx].expanded = !cartItems[idx].expanded;
+            renderCart();
         });
 
         // Subitem Qty Change

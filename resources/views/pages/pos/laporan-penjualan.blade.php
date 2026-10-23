@@ -107,18 +107,18 @@
                     type="text"
                     id="sales_report_date_range"
                     class="form-control sales-report-date-range-input"
-                    value="{{ \Carbon\Carbon::parse(request('date_from') ?? now()->toDateString())->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse(request('date_to') ?? request('date_from') ?? now()->toDateString())->format('d/m/Y') }}"
+                    value="{{ \Carbon\Carbon::parse(request('date_from') ?? now()->startOfMonth()->toDateString())->format('d/m/Y') }} s/d {{ \Carbon\Carbon::parse(request('date_to') ?? now()->toDateString())->format('d/m/Y') }}"
                     readonly
                 >
-                <input type="hidden" id="sales_report_date_from" name="date_from" value="{{ request('date_from') ?? now()->toDateString() }}">
-                <input type="hidden" id="sales_report_date_to" name="date_to" value="{{ request('date_to') ?? request('date_from') ?? now()->toDateString() }}">
+                <input type="hidden" id="sales_report_date_from" name="date_from" value="{{ request('date_from') ?? now()->startOfMonth()->toDateString() }}">
+                <input type="hidden" id="sales_report_date_to" name="date_to" value="{{ request('date_to') ?? now()->toDateString() }}">
             </div>
             <div class="col-md-3">
                 <label class="form-label">Cabang</label>
                 <select name="cabang_id" class="form-select">
-                    <option value="">Semua Cabang</option>
+                    <option value="" @selected(!$selectedCabangId)>Semua Cabang</option>
                     @foreach($cabangs as $cabang)
-                        <option value="{{ $cabang->id }}" {{ (string) request('cabang_id') === (string) $cabang->id ? 'selected' : '' }}>
+                        <option value="{{ $cabang->id }}" @selected((string) $selectedCabangId === (string) $cabang->id)>
                             {{ $cabang->nama }}
                         </option>
                     @endforeach
