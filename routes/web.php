@@ -119,9 +119,9 @@ Route::middleware('auth')->group(function () {
         Route::put('/koreksi-transaksi-penjualan/{pesananPenjualan}', [KoreksiTransaksiPenjualanController::class, 'update'])->name('koreksi-transaksi-penjualan.update');
         Route::get('/laporan-penjualan', [TransaksiPenjualanController::class, 'laporan'])->name('laporan-penjualan');
         Route::get('/laporan-penjualan-paket', [TransaksiPenjualanController::class, 'laporanPaket'])->name('laporan-penjualan-paket');
-        Route::get('/laporan-rekap-penjualan-paket', [TransaksiPenjualanController::class, 'laporanRekapPaket'])->name('laporan-rekap-penjualan-paket');
+        Route::redirect('/laporan-rekap-penjualan-paket', '/laporan-rekap-penjualan');
         Route::get('/laporan-penjualan-barang-jasa', [TransaksiPenjualanController::class, 'laporanBarangJasa'])->name('laporan-penjualan-barang-jasa');
-        Route::get('/laporan-rekap-barang-jasa', [TransaksiPenjualanController::class, 'laporanRekapBarangJasa'])->name('laporan-rekap-barang-jasa');
+        Route::redirect('/laporan-rekap-barang-jasa', '/laporan-rekap-penjualan');
         Route::get('/laporan-rekap-penjualan', [LaporanRekapPenjualanController::class, 'index'])->name('laporan-rekap-penjualan');
         Route::get('/pos/generate-otp-void', [PenjualanVoidController::class, 'index'])->name('pos.void-otp');
         Route::get('/pos/generate-otp-void/cari-order', [PenjualanVoidController::class, 'cariOrder'])->name('pos.void-otp.cari-order');
