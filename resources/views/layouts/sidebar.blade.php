@@ -133,9 +133,7 @@
   $showLaporanItems = $canAny([
     'laporan.penjualan.view',
     'laporan.penjualan_paket.view',
-    'laporan.rekap_paket.view',
     'laporan.rekap_penjualan.view',
-    'laporan.rekap_barang_jasa.view',
     'laporan.member_referral.view',
     'laporan.penjualan_barang_jasa.view',
     'laporan.booking.view',
