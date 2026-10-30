@@ -210,6 +210,8 @@ Route::middleware('auth')->group(function () {
         Route::prefix('konfigurasi')->group(function () {
             Route::get('/member-referral', [MemberController::class, 'referralSettings'])->name('konfigurasi.member-referral');
             Route::post('/member-referral/custom', [MemberController::class, 'storeCustomReferralCode'])->name('konfigurasi.member-referral.custom');
+            Route::get('/member-points', [MemberController::class, 'pointSettings'])->name('konfigurasi.member-points');
+            Route::post('/member-points', [MemberController::class, 'updatePointSettings'])->name('konfigurasi.member-points.update');
 
             Route::get('/perusahaan', function () {
                 return view('pages.master.perusahaan.index');

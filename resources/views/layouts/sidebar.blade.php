@@ -336,6 +336,11 @@
                   <a href="{{ route('konfigurasi.member-referral') }}"><i class="bi bi-circle"></i>&nbsp;Kode Referral Member</a>
                 </li>
               @endif
+              @if($canRoute('member.referral.manage', 'konfigurasi.member-points'))
+                <li class="{{ request()->is('konfigurasi/member-points') ? 'mm-active' : '' }}">
+                  <a href="{{ route('konfigurasi.member-points') }}"><i class="bi bi-circle"></i>&nbsp;Poin Member</a>
+                </li>
+              @endif
               @if($canRoute('konfigurasi.role_user.read', 'konfigurasi.role-karyawan'))
                 <li class="{{ request()->is('konfigurasi/role-karyawan') ? 'mm-active' : '' }}">
                   <a href="{{ route('konfigurasi.role-karyawan') }}"><i class="bi bi-circle"></i>&nbsp;Role Karyawan</a>

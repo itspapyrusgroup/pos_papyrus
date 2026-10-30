@@ -24,7 +24,7 @@ class MemberPointsService
         }
 
         $newMemberId = $member ? (int) $member->id : null;
-        $unit = max(1, (int) config('member.rupiah_per_point', 10000));
+        $unit = max(1, (int) (DB::table('member_point_settings')->where('id', 1)->value('rupiah_per_point') ?? config('member.rupiah_per_point', 10000)));
         $newAwarded = $member ? (int) floor((float) $order->total / $unit) : 0;
         $amountBasis = $member ? (int) floor((float) $order->total) : 0;
 

@@ -24,7 +24,7 @@
 <div class="card">
     <div class="card-body table-responsive">
         <table class="table table-bordered">
-            <thead><tr><th>#</th><th>Produk</th><th>Qty</th><th>Harga</th><th>Subtotal</th><th>Catatan</th></tr></thead>
+            <thead><tr><th>#</th><th>Produk</th><th>Qty</th><th>Harga Beli</th><th>Harga Jual</th><th>Subtotal</th><th>Catatan</th></tr></thead>
             <tbody>
             @foreach($po->items as $item)
                 <tr>
@@ -32,6 +32,7 @@
                     <td>{{ $item->produk->kode ?? '-' }} - {{ $item->produk->nama ?? '-' }}</td>
                     <td>{{ (float) $item->qty }}</td>
                     <td>{{ number_format((float) $item->harga, 2) }}</td>
+                    <td>{{ number_format((float) $item->harga_jual, 2) }}</td>
                     <td>{{ number_format((float) $item->subtotal, 2) }}</td>
                     <td>{{ $item->catatan ?: '-' }}</td>
                 </tr>

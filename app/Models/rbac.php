@@ -298,6 +298,8 @@ return [
         'konfigurasi.studio' => 'konfigurasi.studio.view',
         'konfigurasi.member-referral' => 'member.update',
         'konfigurasi.member-referral.custom' => 'member.update',
+        'konfigurasi.member-points' => 'member.update',
+        'konfigurasi.member-points.update' => 'member.update',
         'konfigurasi.karyawan' => 'konfigurasi.karyawan.read',
         'konfigurasi.karyawan.create' => 'konfigurasi.karyawan.create',
         'konfigurasi.karyawan.store' => 'konfigurasi.karyawan.create',

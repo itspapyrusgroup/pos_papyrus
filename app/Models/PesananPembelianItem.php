@@ -16,6 +16,7 @@ class PesananPembelianItem extends Model
         'produk_id',
         'qty',
         'harga',
+        'harga_jual',
         'subtotal',
         'catatan',
     ];
