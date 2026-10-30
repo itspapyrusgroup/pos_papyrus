@@ -195,6 +195,10 @@ class TransaksiPenjualanController extends Controller
 
     public function laporan(Request $request)
     {
+        $request->merge([
+            'date_from' => $request->input('date_from', now()->startOfMonth()->toDateString()),
+            'date_to' => $request->input('date_to', now()->toDateString()),
+        ]);
         $cabangId = $this->resolveCabangFilter($request);
 
         $query = PesananPenjualan::query()
@@ -488,6 +492,7 @@ class TransaksiPenjualanController extends Controller
         return view('pages.pos.laporan-penjualan', [
             'orders' => $orders,
             'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
+            'selectedCabangId' => $cabangId,
             'summary' => [
                 'count' => (clone $summaryQuery)->count(),
                 'gross_total' => $grossPenjualanFinal,
@@ -934,6 +939,20 @@ class TransaksiPenjualanController extends Controller
                 'qty' => (float) $rekapRows->sum('total_qty'),
                 'subtotal' => (float) $rekapRows->sum('total_subtotal'),
             ],
+        ]);
+    }
+
+    public function laporanRekapGabungan(Request $request)
+    {
+        $barangJasa = $this->laporanRekapBarangJasa($request)->getData();
+        $paket = $this->laporanRekapPaket($request)->getData();
+
+        return view('pages.pos.laporan-rekap-penjualan', [
+            'barangJasaRows' => $barangJasa['rekapRows'],
+            'paketRows' => $paket['rekapRows'],
+            'cabangs' => $barangJasa['cabangs'],
+            'barangJasaSummary' => $barangJasa['summary'],
+            'paketSummary' => $paket['summary'],
         ]);
     }
 

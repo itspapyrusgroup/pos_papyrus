@@ -66,7 +66,8 @@
                 <th style="width: 110px;">Kode Barang</th>
                 <th>Nama Barang</th>
                 <th class="text-right" style="width: 80px;">Kts.</th>
-                <th class="text-right" style="width: 100px;">@Harga</th>
+                <th class="text-right" style="width: 90px;">Harga Beli</th>
+                <th class="text-right" style="width: 90px;">Harga Jual</th>
                 <th class="text-right" style="width: 110px;">Total</th>
             </tr>
         </thead>
@@ -78,11 +79,12 @@
                 <td>{{ $item->produk->nama ?? '-' }}</td>
                 <td class="text-right">{{ number_format((float) $item->qty, 2, ',', '.') }}</td>
                 <td class="text-right">{{ number_format((float) $item->harga, 0, ',', '.') }}</td>
+                <td class="text-right">{{ number_format((float) $item->harga_jual, 0, ',', '.') }}</td>
                 <td class="text-right">{{ number_format((float) $item->subtotal, 0, ',', '.') }}</td>
             </tr>
         @empty
             <tr>
-                <td colspan="6" style="text-align:center;">Tidak ada item.</td>
+                <td colspan="7" style="text-align:center;">Tidak ada item.</td>
             </tr>
         @endforelse
         </tbody>

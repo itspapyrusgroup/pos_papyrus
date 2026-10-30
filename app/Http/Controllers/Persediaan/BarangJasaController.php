@@ -16,6 +16,8 @@ class BarangJasaController extends Controller
 {
     public function index(Request $request)
     {
+        $sortKode = $request->query('sort') === 'kode';
+        $direction = strtolower((string) $request->query('direction', 'asc')) === 'desc' ? 'desc' : 'asc';
         $query = Produk::query()
             ->with(['kategoriProduk', 'satuan'])
             ->addSelect([
@@ -23,8 +25,13 @@ class BarangJasaController extends Controller
                     ->selectRaw('CASE WHEN COUNT(*) > 0 THEN 1 ELSE 0 END')
                     ->whereColumn('stok_cabang.produk_id', 'produk.id')
                     ->where('qty', '>', 0),
-            ])
-            ->latest('id');
+            ]);
+
+        if ($sortKode) {
+            $query->orderBy('kode', $direction)->orderBy('id');
+        } else {
+            $query->latest('id');
+        }
 
         if ($request->filled('nama_item')) {
             $query->where('nama', 'like', '%' . $request->nama_item . '%');

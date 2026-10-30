@@ -171,7 +171,23 @@
                         <input type="checkbox" class="form-check-input" id="select-all-items">
                     </th>
                     <th>#</th>
-                    <th>Kode</th>
+                    @php
+                        $nextKodeDirection = request('sort') === 'kode' && request('direction') === 'asc' ? 'desc' : 'asc';
+                        $kodeSortUrl = route('persediaan.barang-jasa', array_merge(
+                            request()->except('page', 'sort', 'direction'),
+                            ['sort' => 'kode', 'direction' => $nextKodeDirection]
+                        ));
+                    @endphp
+                    <th aria-sort="{{ request('sort') === 'kode' ? (request('direction') === 'desc' ? 'descending' : 'ascending') : 'none' }}">
+                        <a href="{{ $kodeSortUrl }}" class="text-dark text-decoration-none d-inline-flex align-items-center gap-1">
+                            Kode
+                            @if(request('sort') === 'kode')
+                                <i class="bi bi-sort-{{ request('direction') === 'desc' ? 'down' : 'up' }}"></i>
+                            @else
+                                <i class="bi bi-arrow-down-up text-muted"></i>
+                            @endif
+                        </a>
+                    </th>
                     <th>Nama Barang/Jasa</th>
                     <th>Tipe</th>
                     <th>Kode Golongan</th>

@@ -7,7 +7,10 @@ use App\Models\Pemasok;
 use App\Models\PenerimaanBarangItem;
 use App\Models\PermintaanBarang;
 use App\Models\PesananPembelian;
+use App\Models\CabangSalesMode;
 use App\Models\Produk;
+use App\Models\TemplateHarga;
+use App\Models\TemplateHargaItem;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -70,6 +73,9 @@ class PesananPembelianController extends Controller
             'qty.*' => ['nullable', 'numeric', 'min:0.01'],
             'harga' => ['nullable', 'array'],
             'harga.*' => ['nullable', 'numeric', 'min:0'],
+            'harga_jual' => ['nullable', 'array'],
+            'harga_jual.*' => ['nullable', 'numeric', 'min:0'],
+            'update_template_cabang_lain' => ['nullable', 'boolean'],
             'catatan_item' => ['nullable', 'array'],
             'catatan_item.*' => ['nullable', 'string'],
         ]);
@@ -92,6 +98,12 @@ class PesananPembelianController extends Controller
             $items = $this->resolveItems($validated);
             foreach ($items as $item) {
                 $po->items()->create($item);
+                $this->syncHargaJualCabang(
+                    (int) $po->cabang_id,
+                    (int) $item['produk_id'],
+                    (float) $item['harga_jual'],
+                    (bool) ($validated['update_template_cabang_lain'] ?? false)
+                );
             }
 
             if ($po->permintaan_barang_id) {
@@ -195,6 +207,9 @@ class PesananPembelianController extends Controller
             'qty.*' => ['nullable', 'numeric', 'min:0.01'],
             'harga' => ['nullable', 'array'],
             'harga.*' => ['nullable', 'numeric', 'min:0'],
+            'harga_jual' => ['nullable', 'array'],
+            'harga_jual.*' => ['nullable', 'numeric', 'min:0'],
+            'update_template_cabang_lain' => ['nullable', 'boolean'],
             'catatan_item' => ['nullable', 'array'],
             'catatan_item.*' => ['nullable', 'string'],
         ]);
@@ -217,6 +232,12 @@ class PesananPembelianController extends Controller
             $pesananPembelian->items()->delete();
             foreach ($this->resolveItems($validated) as $item) {
                 $pesananPembelian->items()->create($item);
+                $this->syncHargaJualCabang(
+                    (int) $pesananPembelian->cabang_id,
+                    (int) $item['produk_id'],
+                    (float) $item['harga_jual'],
+                    (bool) ($validated['update_template_cabang_lain'] ?? false)
+                );
             }
 
             if ($oldPermintaanId && $oldPermintaanId !== $pesananPembelian->permintaan_barang_id) {
@@ -309,10 +330,12 @@ class PesananPembelianController extends Controller
                 }
 
                 $harga = (float) ($validated['harga'][$index] ?? 0);
+                $hargaJual = (float) ($validated['harga_jual'][$index] ?? Produk::query()->whereKey($produkId)->value('harga_default') ?? 0);
                 $items[] = [
                     'produk_id' => $produkId,
                     'qty' => $qty,
                     'harga' => $harga,
+                    'harga_jual' => $hargaJual,
                     'subtotal' => $qty * $harga,
                     'catatan' => $validated['catatan_item'][$index] ?? null,
                 ];
@@ -333,6 +356,7 @@ class PesananPembelianController extends Controller
                 'produk_id' => $item->produk_id,
                 'qty' => (float) $item->qty,
                 'harga' => 0,
+                'harga_jual' => (float) (Produk::query()->whereKey($item->produk_id)->value('harga_default') ?? 0),
                 'subtotal' => 0,
                 'catatan' => $item->catatan,
             ];
@@ -382,6 +406,7 @@ class PesananPembelianController extends Controller
             return [
                 'id' => $produk->id,
                 'text' => $produk->kode . ' - ' . $produk->nama,
+                'harga_jual' => (float) $produk->harga_default,
             ];
         })->values()->toJson();
 
@@ -393,6 +418,60 @@ class PesananPembelianController extends Controller
             'permintaanList' => $permintaanList,
             'permintaanPayload' => $permintaanPayload,
         ], $extra);
+    }
+
+    private function syncHargaJualCabang(int $cabangId, int $produkId, float $hargaJual, bool $updateCabangLain = false): void
+    {
+        $mappings = CabangSalesMode::query()->where('cabang_id', $cabangId)->whereNotNull('template_harga_id')->get();
+        $templateIds = $mappings->pluck('template_harga_id')->unique()->values();
+
+        foreach ($templateIds as $templateId) {
+            $isShared = CabangSalesMode::query()
+                ->where('template_harga_id', $templateId)
+                ->where('cabang_id', '!=', $cabangId)
+                ->exists();
+
+            if ($isShared && !$updateCabangLain) {
+                $source = TemplateHarga::query()->find($templateId);
+                if (!$source) continue;
+
+                $copy = TemplateHarga::query()->create([
+                    'kode' => $this->generateTemplateCode(),
+                    'nama' => mb_substr($source->nama . ' - Cabang ' . $cabangId, 0, 150),
+                    'keterangan' => $source->keterangan,
+                    'status' => $source->status,
+                ]);
+
+                $sourceItems = TemplateHargaItem::query()->where('template_harga_id', $templateId)->get();
+                foreach ($sourceItems as $sourceItem) {
+                    TemplateHargaItem::query()->create([
+                        'template_harga_id' => $copy->id,
+                        'jenis_item' => $sourceItem->jenis_item,
+                        'item_id' => $sourceItem->item_id,
+                        'harga' => $sourceItem->harga,
+                        'status' => $sourceItem->status,
+                    ]);
+                }
+
+                CabangSalesMode::query()->where('cabang_id', $cabangId)->where('template_harga_id', $templateId)
+                    ->update(['template_harga_id' => $copy->id]);
+                $templateId = $copy->id;
+            }
+
+            TemplateHargaItem::query()->updateOrCreate(
+                ['template_harga_id' => $templateId, 'jenis_item' => 'PRODUK', 'item_id' => $produkId],
+                ['harga' => $hargaJual]
+            );
+        }
+    }
+
+    private function generateTemplateCode(): string
+    {
+        do {
+            $code = 'TH-PO-' . strtoupper(substr(bin2hex(random_bytes(6)), 0, 12));
+        } while (TemplateHarga::query()->where('kode', $code)->exists());
+
+        return $code;
     }
 
     private function buildPermintaanQuery()

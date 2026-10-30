@@ -18,6 +18,7 @@ use App\Http\Controllers\LaporanKpiController;
 use App\Http\Controllers\LaporanMenuController;
 use App\Http\Controllers\LaporanPembelianController;
 use App\Http\Controllers\LaporanPembayaranController;
+use App\Http\Controllers\LaporanRekapPenjualanController;
 use App\Http\Controllers\LaporanPerformaKaryawanController;
 use App\Http\Controllers\LaporanPromosiController;
 use App\Http\Controllers\LaporanVoidController;
@@ -121,6 +122,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan-rekap-penjualan-paket', [TransaksiPenjualanController::class, 'laporanRekapPaket'])->name('laporan-rekap-penjualan-paket');
         Route::get('/laporan-penjualan-barang-jasa', [TransaksiPenjualanController::class, 'laporanBarangJasa'])->name('laporan-penjualan-barang-jasa');
         Route::get('/laporan-rekap-barang-jasa', [TransaksiPenjualanController::class, 'laporanRekapBarangJasa'])->name('laporan-rekap-barang-jasa');
+        Route::get('/laporan-rekap-penjualan', [LaporanRekapPenjualanController::class, 'index'])->name('laporan-rekap-penjualan');
         Route::get('/pos/generate-otp-void', [PenjualanVoidController::class, 'index'])->name('pos.void-otp');
         Route::get('/pos/generate-otp-void/cari-order', [PenjualanVoidController::class, 'cariOrder'])->name('pos.void-otp.cari-order');
         Route::post('/pos/generate-otp-void/generate', [PenjualanVoidController::class, 'generateOtp'])->name('pos.void-otp.generate');
@@ -208,6 +210,8 @@ Route::middleware('auth')->group(function () {
         Route::prefix('konfigurasi')->group(function () {
             Route::get('/member-referral', [MemberController::class, 'referralSettings'])->name('konfigurasi.member-referral');
             Route::post('/member-referral/custom', [MemberController::class, 'storeCustomReferralCode'])->name('konfigurasi.member-referral.custom');
+            Route::get('/member-points', [MemberController::class, 'pointSettings'])->name('konfigurasi.member-points');
+            Route::post('/member-points', [MemberController::class, 'updatePointSettings'])->name('konfigurasi.member-points.update');
 
             Route::get('/perusahaan', function () {
                 return view('pages.master.perusahaan.index');
