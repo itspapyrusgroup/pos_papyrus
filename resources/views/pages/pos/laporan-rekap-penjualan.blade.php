@@ -22,7 +22,7 @@
         <div class="col-md-2"><label class="form-label">No KO</label><input type="text" name="no_ko" class="form-control" value="{{ request('no_ko') }}" placeholder="KO-..."></div>
         <div class="col-md-2"><label class="form-label">Barang/Jasa</label><input type="text" name="produk" class="form-control" value="{{ request('produk') }}" placeholder="Nama/Kode"></div>
         <div class="col-md-2"><label class="form-label">Paket</label><input type="text" name="paket" class="form-control" value="{{ request('paket') }}" placeholder="Nama/Kode"></div>
-        <div class="col-12 d-flex gap-2"><button class="btn btn-primary">Tarik Rekap</button><a href="{{ route('laporan-rekap-penjualan') }}" class="btn btn-outline-secondary">Reset</a></div>
+        <div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-primary">Tarik Rekap</button><button type="submit" name="export_xlsx" value="1" class="btn btn-success">Export Excel</button><button type="submit" name="export_pdf" value="1" class="btn btn-danger">Export PDF</button><a href="{{ route('laporan-rekap-penjualan') }}" class="btn btn-outline-secondary">Reset</a></div>
     </form>
 </div></div>
 

@@ -3,6 +3,8 @@
 namespace App\Http\Controllers;
 
 use App\Models\PesananPenjualanItem;
+use App\Services\XlsxExportService;
+use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -66,6 +68,29 @@ class LaporanRekapPenjualanController extends Controller
             'qty' => $barangJasaSummary['qty'] + $paketSummary['qty'],
             'subtotal' => $barangJasaSummary['subtotal'] + $paketSummary['subtotal'],
         ];
+
+        if ($request->boolean('export_xlsx')) {
+            $rows = [];
+            foreach ($barangJasaRows as $row) {
+                $rows[] = ['Barang/Jasa', $row->produk?->kode ?? '-', $row->produk?->nama ?? 'Produk dihapus', $row->produk?->satuan?->nama ?? '-', (float) $row->total_qty, (int) $row->jumlah_transaksi, 0, 0, (float) $row->total_subtotal];
+            }
+            foreach ($paketRows as $row) {
+                $rows[] = ['Paket', $row->paket?->kode ?? '-', $row->paket?->nama ?? 'Paket dihapus', '-', (float) $row->total_qty, (int) $row->jumlah_baris, (int) $row->jumlah_transaksi, (float) $row->total_diskon, (float) $row->total_subtotal];
+            }
+
+            return app(XlsxExportService::class)->download(
+                'rekap-penjualan-' . now()->format('Ymd-His') . '.xlsx',
+                ['Kategori', 'Kode', 'Nama', 'Satuan', 'Qty Terjual', 'Jumlah Baris', 'Jumlah Transaksi', 'Total Diskon', 'Total Penjualan'],
+                $rows,
+                'Rekap Penjualan'
+            );
+        }
+
+        if ($request->boolean('export_pdf')) {
+            return Pdf::loadView('pdf.laporan-rekap-penjualan', compact(
+                'barangJasaRows', 'paketRows', 'barangJasaSummary', 'paketSummary', 'gabunganSummary', 'dateFrom', 'dateTo'
+            ))->setPaper('a4', 'landscape')->download('rekap-penjualan-' . now()->format('Ymd-His') . '.pdf');
+        }
 
         return view('pages.pos.laporan-rekap-penjualan', [
             'barangJasaRows' => $barangJasaRows,
