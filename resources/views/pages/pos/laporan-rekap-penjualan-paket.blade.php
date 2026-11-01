@@ -31,6 +31,7 @@
             <div class="col-md-2"><label class="form-label">No KO</label><input type="text" name="no_ko" class="form-control" value="{{ request('no_ko') }}" placeholder="KO-..."></div>
             <div class="col-md-2"><label class="form-label">Paket</label><input type="text" name="paket" class="form-control" value="{{ request('paket') }}" placeholder="Nama/Kode"></div>
             <div class="col-md-2 d-flex align-items-end"><button class="btn btn-primary w-100">Tarik Rekap</button></div>
+            <div class="col-md-2 d-flex align-items-end"><button type="submit" name="export_xlsx" value="1" class="btn btn-success w-100">Export Excel</button></div>
             <div class="col-12"><a href="{{ route('laporan-rekap-penjualan-paket') }}" class="btn btn-outline-secondary">Reset</a></div>
         </form>
     </div>

@@ -1002,6 +1002,26 @@ class TransaksiPenjualanController extends Controller
             ->orderByDesc('total_qty')
             ->get();
 
+        if ($request->boolean('export_xlsx')) {
+            $rowsXlsx = $rekapRows->map(fn ($rekap, $index) => [
+                $index + 1,
+                $rekap->paket?->kode ?? '-',
+                $rekap->paket?->nama ?? 'Paket dihapus',
+                (float) $rekap->total_qty,
+                (int) $rekap->jumlah_baris,
+                (int) $rekap->jumlah_transaksi,
+                (float) $rekap->total_diskon,
+                (float) $rekap->total_subtotal,
+            ])->all();
+
+            return app(XlsxExportService::class)->download(
+                'laporan-rekap-penjualan-paket-' . now()->format('Ymd-His') . '.xlsx',
+                ['No', 'Kode Paket', 'Nama Paket', 'Qty Terjual', 'Jumlah Baris', 'Jumlah Transaksi', 'Total Diskon', 'Total Penjualan'],
+                $rowsXlsx,
+                'Rekap Penjualan Paket'
+            );
+        }
+
         return view('pages.pos.laporan-rekap-penjualan-paket', [
             'rekapRows' => $rekapRows,
             'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
