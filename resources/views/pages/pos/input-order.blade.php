@@ -1147,11 +1147,9 @@
         function fetchPromotions() {
             clearTimeout(promoDebounce);
             if (cartItems.length === 0) {
-                $('#promo_select').empty().append('<option value="">- Tidak menggunakan promosi -</option>');
-                $('#promo-hint').text('Pilih item terlebih dahulu untuk melihat promo yang tersedia.');
+                $('#promo-hint').text('Pilih item dahulu untuk melihat potongan yang bisa dipakai. Kode voucher aktif tetap tampil.');
                 selectedPromo = null;
                 calculateSummary();
-                return;
             }
 
             promoDebounce = setTimeout(function () {

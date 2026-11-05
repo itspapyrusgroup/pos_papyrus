@@ -1627,16 +1627,8 @@
                     diskon: diskon
                 });
             });
-            if (netItem <= 0) {
-                cachedPromosi = [];
-                selectedPromo = null;
-                normalizeRowDiscountFromPromo();
-                renderPromoTable(cachedPromosi);
-                refreshSummary();
-                if (callback) callback([]);
-                return;
-            }
-
+            // Keranjang kosong pun tetap fetch: semua kode voucher aktif tetap tampil
+            // dengan alasan kenapa belum bisa dipakai (mis. minimum pembelian).
             $.get(URL_PROMO, {
                 cabang_id: CABANG_DEFAULT_ID,
                 subtotal: netItem,
