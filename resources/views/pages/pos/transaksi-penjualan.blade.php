@@ -2087,7 +2087,8 @@
                 Swal.fire('Validasi', 'Harus bayar minimal 50% dari nilai penjualan.', 'warning');
                 return;
             }
-            if (hasItem && payload.is_booking && totalPayments < 50000) {
+            const pakaiVoucher = !!(selectedPromo && selectedPromo.sumber === 'VOUCHER');
+            if (hasItem && payload.is_booking && !pakaiVoucher && totalPayments < 50000) {
                 Swal.fire('Validasi', 'Untuk booking, DP minimal Rp 50.000.', 'warning');
                 return;
             }
