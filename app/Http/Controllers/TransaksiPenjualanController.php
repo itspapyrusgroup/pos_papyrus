@@ -1703,9 +1703,13 @@ class TransaksiPenjualanController extends Controller
             ]);
         }
         if (!empty($itemPayloadForValidation)) {
-            $subtotalItem = (float) collect($itemPayloadForValidation)->sum('subtotal');
-            $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalItem);
-            $totalTransaksi = max($subtotalItem, 0);
+            // Basis rule 50% = nilai penjualan NET (subtotal asli dikurangi diskon promo),
+            // konsisten dengan total order & proyeksi kasir.
+            // Promosi OTOMATIS yang didistribusikan per-paket sudah menurunkan subtotal
+            // item, jadi dipakai subtotal asli (sebelum promo) dikurangi promoDiskon.
+            $subtotalKotor = (float) collect($this->buildItemPayload($validated['items'] ?? []))->sum('subtotal');
+            $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalKotor);
+            $totalTransaksi = max($subtotalKotor - $promoDiskon, 0);
             $pembayaranSekarang = (float) collect($validated['payments'] ?? [])->sum(function ($row) {
                 return (float) ($row['nominal'] ?? 0);
             });
@@ -1847,15 +1851,18 @@ class TransaksiPenjualanController extends Controller
 
                 $templateHargaId = $mapping->template_harga_id;
                 $itemPayload = $this->buildItemPayload($validated['items'] ?? []);
-                [$itemPayload, $promoDiskonTervalidasi] = $this->applyPromoToItemPayload(
+                [$itemPayload, $promoDiskonTervalidasi, $promoDistribusiKeItem] = $this->applyPromoToItemPayload(
                     $itemPayload,
                     (string) ($validated['promo_sumber'] ?? ''),
                     (string) ($validated['promo_kode'] ?? ''),
                     $transactionAt,
                     (int) $validated['cabang_id']
                 );
+                // Promo yang didistribusikan per-paket sudah menurunkan subtotal item;
+                // simpan tetap total diskon promo untuk catatan/promo_kode.
                 $subtotalItem = (float) collect($itemPayload)->sum('subtotal');
                 $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalItem);
+                $promoDiskonOrderLevel = $promoDistribusiKeItem ? 0.0 : $promoDiskon;
                 $totalTambahan = max($subtotalItem, 0);
                 $paidTambahan = $this->createPayments($validated['payments'] ?? [], null, null, null, $transactionAt);
                 $koInput = trim((string) ($validated['no_ko'] ?? ''));
@@ -1935,7 +1942,11 @@ class TransaksiPenjualanController extends Controller
                                 ]);
                             }
                             $diskonSaatIni = max((float) $pesanan->diskon_otomatis, 0);
-                            $diskonTarget = $promoDiskon > 0 ? $promoDiskon : $diskonSaatIni;
+                            // Promo baru menggantikan diskon order-level lama;
+                            // promo yang didistribusikan per-paket (diskon_otomatis = 0).
+                            $diskonTarget = $promoDiskon > 0
+                                ? ($promoDistribusiKeItem ? 0.0 : max($promoDiskon, 0))
+                                : $diskonSaatIni;
                             $netPerubahanOrder = $this->calculateExistingOrderNetChange($pesanan, $validated)
                                 - ($diskonTarget - $diskonSaatIni);
                             $maxPembayaran = max((float) $pesanan->balance + $netPerubahanOrder, 0);
@@ -1946,7 +1957,7 @@ class TransaksiPenjualanController extends Controller
                             }
 
                             $removeOtp = $this->resolveRemoveOtpForExistingItems($pesanan, $validated);
-                            $this->appendToExistingOrder($pesanan, $validated, $itemPayload, $paidTambahan, $promoDiskon, $currentUserId, (int) $shiftKasir->id, $transactionAt, $validated['existing_items'] ?? [], $removeOtp);
+                            $this->appendToExistingOrder($pesanan, $validated, $itemPayload, $paidTambahan, $promoDiskonOrderLevel, $promoDiskon, $promoDistribusiKeItem, $currentUserId, (int) $shiftKasir->id, $transactionAt, $validated['existing_items'] ?? [], $removeOtp);
                             if ($promoDiskon > 0) {
                                 $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
                             }
@@ -1979,7 +1990,7 @@ class TransaksiPenjualanController extends Controller
                     ]);
                 }
 
-                $pesananBaru = $this->createNewOrder($validated, $templateHargaId, $itemPayload, $paidTambahan, $koInput, $promoDiskon, $currentUserId, (int) $shiftKasir->id, $transactionAt);
+                $pesananBaru = $this->createNewOrder($validated, $templateHargaId, $itemPayload, $paidTambahan, $koInput, $promoDiskonOrderLevel, $promoDiskon, $promoDistribusiKeItem, $currentUserId, (int) $shiftKasir->id, $transactionAt);
                 if ($promoDiskon > 0) {
                     $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
                 }
@@ -2066,7 +2077,7 @@ class TransaksiPenjualanController extends Controller
         ];
     }
 
-    private function appendToExistingOrder(PesananPenjualan $pesanan, array $validated, array $itemPayload, float $paidTambahan, float $promoDiskon, ?int $currentUserId, ?int $shiftKasirId, Carbon $transactionAt, array $existingItemsRequest = [], ?PenjualanVoidOtp $removeOtp = null): void
+    private function appendToExistingOrder(PesananPenjualan $pesanan, array $validated, array $itemPayload, float $paidTambahan, float $promoDiskon, float $promoDiskonTotal = 0.0, bool $promoDistribusiKeItem = false, ?int $currentUserId = null, ?int $shiftKasirId = null, ?Carbon $transactionAt = null, array $existingItemsRequest = [], ?PenjualanVoidOtp $removeOtp = null): void
     {
         if ((int) $pesanan->cabang_id !== (int) $validated['cabang_id']) {
             throw ValidationException::withMessages([
@@ -2096,9 +2107,13 @@ class TransaksiPenjualanController extends Controller
 
         $totalTambahan = 0;
         $allowMinusStock = (bool) ($validated['allow_minus_stock'] ?? false);
-        // Diskon_otomatis dari promo baru; jika tidak ada promo baru, pertahankan existing
+        // Diskon_otomatis dari promo baru adalah order-level (promo distribusi-per-item
+        // mengganti diskon order-level lama dengan 0 karena potongan sudah di item).
+        // Jika tidak ada promo baru, pertahankan existing.
         $diskonLama = max((float) $pesanan->diskon_otomatis, 0);
-        $diskonOtomatis = $promoDiskon > 0 ? max($promoDiskon, 0) : $diskonLama;
+        $diskonOtomatis = ($promoDiskon > 0 || ($promoDiskonTotal > 0 && $promoDistribusiKeItem))
+            ? max($promoDiskon, 0)
+            : $diskonLama;
         foreach ($itemPayload as $item) {
             $totalTambahan += (float) $item['subtotal'];
             $itemCabangId = !empty($item['cabang_id']) ? (int) $item['cabang_id'] : (int) $validated['cabang_id'];
@@ -2312,8 +2327,8 @@ class TransaksiPenjualanController extends Controller
         if ($catatanBaru !== '') {
             $gabungCatatan = $catatanLama === '' ? $catatanBaru : ($catatanLama . PHP_EOL . $catatanBaru);
         }
-        if ($promoDiskon > 0) {
-            $promoInfo = 'Promo dipakai: ' . ($validated['promo_kode'] ?? '-') . ' (diskon Rp ' . number_format($promoDiskon, 0, ',', '.') . ')';
+        if ($promoDiskonTotal > 0) {
+            $promoInfo = 'Promo dipakai: ' . ($validated['promo_kode'] ?? '-') . ' (diskon Rp ' . number_format($promoDiskonTotal, 0, ',', '.') . ')';
             $gabungCatatan = $gabungCatatan === '' ? $promoInfo : ($gabungCatatan . PHP_EOL . $promoInfo);
         }
 
@@ -2333,8 +2348,8 @@ class TransaksiPenjualanController extends Controller
             'customer_address' => $validated['address'] ?? null,
             'total' => $totalBaru,
             'diskon_otomatis' => $diskonOtomatis,
-            'promo_kode' => $promoDiskon > 0 ? ($validated['promo_kode'] ?? $pesanan->promo_kode) : $pesanan->promo_kode,
-            'promo_sumber' => $promoDiskon > 0 ? ($validated['promo_sumber'] ?? $pesanan->promo_sumber) : $pesanan->promo_sumber,
+            'promo_kode' => $promoDiskonTotal > 0 ? ($validated['promo_kode'] ?? $pesanan->promo_kode) : $pesanan->promo_kode,
+            'promo_sumber' => $promoDiskonTotal > 0 ? ($validated['promo_sumber'] ?? $pesanan->promo_sumber) : $pesanan->promo_sumber,
             'paid_total' => $paidBaru,
             'balance' => $balanceBaru,
             'status_pembayaran' => $statusBaru,
@@ -2345,17 +2360,19 @@ class TransaksiPenjualanController extends Controller
         app(\App\Services\MemberPointsService::class)->sync($pesanan, 'ORDER_UPDATED');
     }
 
-    private function createNewOrder(array $validated, ?int $templateHargaId, array $itemPayload, float $paidAwal, string $koInput, float $promoDiskon, ?int $currentUserId, ?int $shiftKasirId, Carbon $transactionAt): PesananPenjualan
+    private function createNewOrder(array $validated, ?int $templateHargaId, array $itemPayload, float $paidAwal, string $koInput, float $promoDiskon, float $promoDiskonTotal = 0.0, bool $promoDistribusiKeItem = false, ?int $currentUserId = null, ?int $shiftKasirId = null, ?Carbon $transactionAt = null): PesananPenjualan
     {
         $pelanggan = $this->upsertPelanggan($validated);
         $allowMinusStock = (bool) ($validated['allow_minus_stock'] ?? false);
         $subtotal = (float) collect($itemPayload)->sum('subtotal');
+        // Promo yang didistribusikan per-paket sudah menurunkan subtotal item,
+        // jadi diskon order-level nihil; promo order-level dipotong di sini.
         $diskonOtomatis = max($promoDiskon, 0);
         $total = max($subtotal - $diskonOtomatis, 0);
 
         $catatanOrder = trim((string) ($validated['order_note'] ?? ''));
-        if ($diskonOtomatis > 0) {
-            $promoInfo = 'Promo dipakai: ' . ($validated['promo_kode'] ?? '-') . ' (diskon Rp ' . number_format($diskonOtomatis, 0, ',', '.') . ')';
+        if ($promoDiskonTotal > 0) {
+            $promoInfo = 'Promo dipakai: ' . ($validated['promo_kode'] ?? '-') . ' (diskon Rp ' . number_format($promoDiskonTotal, 0, ',', '.') . ')';
             $catatanOrder = $catatanOrder === '' ? $promoInfo : ($catatanOrder . PHP_EOL . $promoInfo);
         }
 
@@ -2397,8 +2414,8 @@ class TransaksiPenjualanController extends Controller
             'referral_code' => $validated['referral_code'] ?? null,
             'total' => $total,
             'diskon_otomatis' => $diskonOtomatis,
-            'promo_kode' => $diskonOtomatis > 0 ? ($validated['promo_kode'] ?? null) : null,
-            'promo_sumber' => $diskonOtomatis > 0 ? ($validated['promo_sumber'] ?? null) : null,
+            'promo_kode' => $promoDiskonTotal > 0 ? ($validated['promo_kode'] ?? null) : null,
+            'promo_sumber' => $promoDiskonTotal > 0 ? ($validated['promo_sumber'] ?? null) : null,
             'paid_total' => 0,
             'balance' => $total,
             'status_pembayaran' => 'DRAFT',
@@ -2528,23 +2545,23 @@ class TransaksiPenjualanController extends Controller
         $promoSumber = strtoupper(trim($promoSumber));
         $promoKode = strtoupper(trim($promoKode));
         if (empty($items) || $promoSumber === '' || $promoKode === '') {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         $subtotalOrder = max((float) collect($items)->sum('subtotal'), 0);
         if ($subtotalOrder <= 0) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         $promo = null;
         $eligiblePaketIds = [];
         if ($promoSumber === 'OTOMATIS') {
             if (!str_starts_with($promoKode, 'AUTO-')) {
-                return [$items, 0.0];
+                return [$items, 0.0, false];
             }
             $diskonId = (int) str_replace('AUTO-', '', $promoKode);
             if ($diskonId <= 0) {
-                return [$items, 0.0];
+                return [$items, 0.0, false];
             }
 
             $promo = DiskonOtomatis::query()
@@ -2553,7 +2570,7 @@ class TransaksiPenjualanController extends Controller
                 ->where('status', true)
                 ->first();
             if (!$promo) {
-                return [$items, 0.0];
+                return [$items, 0.0, false];
             }
 
             $eligiblePaketIds = $promo->pakets->pluck('id')->map(fn($id) => (int) $id)->all();
@@ -2564,46 +2581,46 @@ class TransaksiPenjualanController extends Controller
                 ->where('status', true)
                 ->first();
             if (!$promo) {
-                return [$items, 0.0];
+                return [$items, 0.0, false];
             }
         } else {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         if (!$this->isPromoAktifPadaJam($promo, $tanggal)) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
         if ($tanggal->toDateString() < $promo->aktif_mulai->toDateString() || $tanggal->toDateString() > $promo->aktif_sampai->toDateString()) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         if (!empty($promo->hari_aktif) && is_array($promo->hari_aktif)) {
             $hariKe = (int) $tanggal->dayOfWeekIso;
             $hariSesuai = in_array($hariKe, array_map('intval', $promo->hari_aktif), true);
             if (!$hariSesuai) {
-                return [$items, 0.0];
+                return [$items, 0.0, false];
             }
         }
 
         $cabangValid = $promo->cabangs->pluck('id')->map(fn($id) => (int) $id)->all();
         if (!empty($cabangValid) && !in_array($cabangId, $cabangValid, true)) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
         if (empty($cabangValid) && !empty($promo->cabang_id) && (int) $promo->cabang_id !== $cabangId) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         if ($promoSumber === 'VOUCHER' && $promo->kuota !== null && (int) $promo->terpakai >= (int) $promo->kuota) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         if ($subtotalOrder < (float) ($promo->minimum_pembelian ?? 0)) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         $subtotalEligible = $this->resolvePromoEligibleSubtotal($items, $eligiblePaketIds, $subtotalOrder);
         if ($subtotalEligible <= 0) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         $diskonTotal = $promo->tipe_diskon === 'PERSEN'
@@ -2611,14 +2628,14 @@ class TransaksiPenjualanController extends Controller
             : (float) $promo->nilai_diskon;
         $diskonTotal = min($diskonTotal, $subtotalEligible);
         if ($diskonTotal <= 0) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         // Diskon general (eligiblePaketIds kosong): TIDAK distribusikan ke item.
         // Diskon dipotong langsung dari total transaksi (order-level), bukan per-item.
         // Diskon per-paket/produk (eligiblePaketIds terisi): baru didistribusikan proporsional.
         if (empty($eligiblePaketIds)) {
-            return [$items, max($diskonTotal, 0)];
+            return [$items, max($diskonTotal, 0), false];
         }
 
         $eligibleIndexes = [];
@@ -2632,7 +2649,7 @@ class TransaksiPenjualanController extends Controller
         }
 
         if (empty($eligibleIndexes)) {
-            return [$items, 0.0];
+            return [$items, 0.0, false];
         }
 
         $remaining = $diskonTotal;
@@ -2656,7 +2673,7 @@ class TransaksiPenjualanController extends Controller
             $remaining -= $alokasi;
         }
 
-        return [$items, max($diskonTotal - max($remaining, 0), 0)];
+        return [$items, max($diskonTotal - max($remaining, 0), 0), true];
     }
 
     private function upsertPelanggan(array $validated): ?Pelanggan
@@ -2985,6 +3002,8 @@ class TransaksiPenjualanController extends Controller
             $tanggal,
             (int) ($validated['cabang_id'] ?? $order->cabang_id)
         );
+        // Net change level item: promo distribusi-per-item sudah di dalam subtotal;
+        // promo order-level ditangani terpisah oleh pemanggil lewat (diskonTarget - diskonSaatIni).
         $subtotalBaru = (float) collect($itemPayload)->sum('subtotal');
         $netChange = $subtotalBaru;
 
