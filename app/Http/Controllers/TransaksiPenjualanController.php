@@ -2121,9 +2121,8 @@ class TransaksiPenjualanController extends Controller
         $balanceBaru = max(0, $totalBaru - $paidBaru);
 
         $statusBaru = 'DRAFT';
-        if ($paidBaru > 0 && $balanceBaru > 0) {
-            $statusBaru = 'PARTIALLY_PAID';
-        } elseif ($paidBaru >= $totalBaru && $totalBaru > 0) {
+        if ($balanceBaru <= 0) {
+            // Balance 0 (termasuk total 0 karena promo 100%): dianggap lunas
             $statusBaru = 'PAID';
 
             // Finish all on_order items for this fully paid order
@@ -2151,6 +2150,8 @@ class TransaksiPenjualanController extends Controller
                     }
                 }
             }
+        } elseif ($paidBaru > 0) {
+            $statusBaru = 'PARTIALLY_PAID';
         }
 
         $catatanLama = trim((string) $pesanan->catatan);
@@ -2206,10 +2207,20 @@ class TransaksiPenjualanController extends Controller
 
         $balanceCheck = max(0, $total - $paidAwal);
         $statusPembayaranAwal = 'DRAFT';
-        if ($paidAwal > 0 && $balanceCheck > 0) {
-            $statusPembayaranAwal = 'PARTIALLY_PAID';
-        } elseif ($paidAwal >= $total && $total > 0) {
+        if ((bool) ($validated['is_booking'] ?? false)) {
+            // Booking: stok tetap disimpan sebagai reservasi on-order,
+            // status mengikuti pembayaran seperti semula.
+            if ($paidAwal > 0 && $balanceCheck > 0) {
+                $statusPembayaranAwal = 'PARTIALLY_PAID';
+            } elseif ($paidAwal >= $total && $total > 0) {
+                $statusPembayaranAwal = 'PAID';
+            }
+        } elseif ($balanceCheck <= 0) {
+            // Total 0 karena promo 100% (bukan booking): tidak ada tagihan — langsung lunas,
+            // stok langsung terpotong (bukan on-order).
             $statusPembayaranAwal = 'PAID';
+        } elseif ($paidAwal > 0) {
+            $statusPembayaranAwal = 'PARTIALLY_PAID';
         }
 
         $pesanan = PesananPenjualan::query()->create([
