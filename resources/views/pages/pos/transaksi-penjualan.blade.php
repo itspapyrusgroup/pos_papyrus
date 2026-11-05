@@ -984,7 +984,9 @@
             const discountLive = calc.diskonItem + existAdj.discountDelta;
             const promoDisc = getPromoDiscount(getPromoBasisTotal());
             const existingDiskonOtomatis = Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0);
-            const displayedPromoDisc = selectedPromo ? promoDisc : existingDiskonOtomatis;
+            const displayedPromoDisc = selectedPromo
+                ? (isPromoDistribusiKeBaris() ? 0 : promoDisc)
+                : existingDiskonOtomatis;
 
             $('#conf-subtotal').text(formatRupiah(subtotalLive));
             $('#conf-diskon-item').text('- ' + formatRupiah(discountLive));
@@ -1107,6 +1109,17 @@
             if (!selectedPromo) return 0;
             return Math.min(parseFloat(selectedPromo.diskon_hitung || 0), netItem);
         }
+        // Promo distribusi-per-paket (OTOMATIS dengan paket_ids) mengurangi subtotal baris,
+        // sehingga tidak boleh dipotong lagi sebagai diskon order-level di proyeksi total.
+        function isPromoDistribusiKeBaris() {
+            return !!selectedPromo
+                && selectedPromo.sumber === 'OTOMATIS'
+                && Array.isArray(selectedPromo.paket_ids)
+                && selectedPromo.paket_ids.length > 0;
+        }
+        function getPromoOrderLevelDiscount() {
+            return isPromoDistribusiKeBaris() ? 0 : getPromoDiscount(getPromoBasisTotal());
+        }
         function getPromoBasisTotal() {
             const calc = getSubtotals();
             const adjustments = getExistingItemAdjustments();
@@ -1182,7 +1195,8 @@
             const existingAdjustments = getExistingItemAdjustments();
             const promoDisc = getPromoDiscount(getPromoBasisTotal());
             const savedPromo = Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0);
-            const promoTarget = selectedPromo ? promoDisc : savedPromo;
+            // Promo baru menggantikan diskon order-level lama
+            const promoTarget = selectedPromo ? getPromoOrderLevelDiscount() : savedPromo;
             const totalTambahan = (calc.netItem + existingAdjustments.netDelta) - (promoTarget - savedPromo);
             const existingBalance = Math.max(parseFloat(koState.order?.balance || 0), 0);
             const totalPayments = Math.max(getTotalPaymentAmount(), 0);
@@ -1233,8 +1247,11 @@
             const statusMeta = getPaymentStatusMeta(projection);
             const subtotalLive = calc.subtotal + existingAdjustments.grossDelta;
             const discountLive = calc.diskonItem + existingAdjustments.discountDelta;
-            // Tampilkan diskon promo: promo yang sedang dipilih, atau diskon_otomatis dari order existing
-            const displayedPromoDisc = selectedPromo ? promoDisc : existingDiskonOtomatis;
+            // Tampilkan diskon promo: promo yang sedang dipilih (distribusi-per-baris sudah
+            // ikut di diskon item), atau diskon_otomatis dari order existing
+            const displayedPromoDisc = selectedPromo
+                ? (isPromoDistribusiKeBaris() ? 0 : promoDisc)
+                : existingDiskonOtomatis;
 
             $('#subtotal').text(formatRupiah(subtotalLive));
             $('#discount-item').text(formatRupiah(discountLive));
