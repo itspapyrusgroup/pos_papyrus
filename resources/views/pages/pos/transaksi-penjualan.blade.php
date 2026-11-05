@@ -1570,16 +1570,22 @@
             }
             list.forEach((p, idx) => {
                 const isActive = selectedPromo && String(selectedPromo.kode || '') === String(p.kode || '');
+                const layak = p.layak !== false;
+                const alasanHtml = layak ? '' : `<div class="small text-warning">${p.alasan || 'Tidak memenuhi syarat'}</div>`;
+                const aksiHtml = layak
+                    ? `<button class="btn btn-sm ${isActive ? 'btn-outline-danger' : 'btn-primary'} btn-apply-promo" data-idx="${idx}">${isActive ? 'Cancel' : 'Apply'}</button>`
+                    : `<button class="btn btn-sm btn-outline-secondary" disabled title="${String(p.alasan || 'Tidak memenuhi syarat').replace(/"/g, '&quot;')}">Tidak Layak</button>`;
                 body.append(`
-                        <tr>
+                        <tr class="${layak ? '' : 'text-muted'}">
                             <td>${p.kode}</td>
                             <td>
                                 ${p.nama}
                                 ${isActive ? '<span class="badge bg-success ms-1">Sedang Dipakai</span>' : ''}
+                                ${alasanHtml}
                             </td>
                             <td>${p.sumber}</td>
-                            <td>${formatRupiah(p.diskon_hitung)}</td>
-                            <td><button class="btn btn-sm ${isActive ? 'btn-outline-danger' : 'btn-primary'} btn-apply-promo" data-idx="${idx}">${isActive ? 'Cancel' : 'Apply'}</button></td>
+                            <td>${layak ? formatRupiah(p.diskon_hitung) : '-'}</td>
+                            <td>${aksiHtml}</td>
                         </tr>
                     `);
             });
@@ -1641,7 +1647,7 @@
                 const stillExists = currentPromoCode !== ''
                     ? cachedPromosi.find(x => String(x.kode || '') === currentPromoCode)
                     : null;
-                if (stillExists) {
+                if (stillExists && stillExists.layak !== false) {
                     selectedPromo = stillExists;
                     applyPromoDiscountToRows();
                 } else if (currentPromoCode !== '') {
@@ -1651,9 +1657,13 @@
                 renderPromoTable(cachedPromosi);
                 refreshSummary();
                 if (callback) callback(cachedPromosi);
-            }).fail(function () {
+            }).fail(function (xhr) {
                 cachedPromosi = [];
-                renderPromoTable([]);
+                selectedPromo = null;
+                normalizeRowDiscountFromPromo();
+                const errMsgServer = xhr?.responseJSON?.message || ('HTTP ' + (xhr?.status || 'ERR'));
+                $('#promo-table-body').html(`<tr><td colspan="5" class="text-center text-danger">Gagal memuat promosi (${errMsgServer}). Coba buka kembali.</td></tr>`);
+                refreshSummary();
                 if (callback) callback([]);
             });
         }
@@ -2719,6 +2729,11 @@
                     return;
                 }
 
+                if (promo.layak === false) {
+                    Swal.fire('Voucher tidak bisa dipakai', `${promo.kode} — ${promo.alasan || 'tidak memenuhi syarat'}.`, 'warning');
+                    return;
+                }
+
                 selectedPromo = promo;
                 applyPromoDiscountToRows();
                 renderPromoTable(cachedPromosi);
@@ -2733,7 +2748,11 @@
                 }
                 const found = cachedPromosi.find(x => (x.kode || '').toUpperCase() === code);
                 if (!found) {
-                    Swal.fire('Voucher tidak ditemukan', 'Kode voucher tidak valid untuk transaksi ini.', 'error');
+                    Swal.fire('Voucher tidak ditemukan', 'Kode voucher tidak tersedia di modul Promosi atau tidak aktif.', 'error');
+                    return;
+                }
+                if (found.layak === false) {
+                    Swal.fire('Voucher tidak bisa dipakai', `${found.kode} — ${found.alasan || 'tidak memenuhi syarat'}.`, 'warning');
                     return;
                 }
                 selectedPromo = found;

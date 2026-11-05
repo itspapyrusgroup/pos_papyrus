@@ -1179,6 +1179,14 @@
                         tanggal: $('#tanggal_transaksi').val(),
                         items: itemsPayload
                     },
+                    error: function (xhr) {
+                        availablePromos = [];
+                        const errMsg = (xhr.responseJSON && xhr.responseJSON.message) || ('HTTP ' + (xhr.status || 'ERR'));
+                        $('#promo_select').empty().append('<option value="">- Tidak menggunakan promosi -</option>');
+                        $('#promo-hint').text('Gagal memuat promosi (' + errMsg + '). Coba ubah item lagi.');
+                        selectedPromo = null;
+                        calculateSummary();
+                    },
                     success: function (res) {
                         availablePromos = res || [];
                         const select = $('#promo_select');
@@ -1187,14 +1195,17 @@
                         select.append('<option value="">- Tidak menggunakan promosi -</option>');
 
                         if (availablePromos.length > 0) {
-                            $('#promo-hint').text(`Tersedia ${availablePromos.length} promosi untuk pesanan ini.`);
+                            const jumlahLayak = availablePromos.filter(p => p.layak !== false).length;
+                            $('#promo-hint').text(jumlahLayak > 0
+                                ? `Tersedia ${jumlahLayak} promosi untuk pesanan ini (${availablePromos.length - jumlahLayak} tidak memenuhi syarat).`
+                                : 'Tidak ada promosi yang memenuhi syarat, lihat alasannya di daftar.');
                             availablePromos.forEach(function (promo) {
-                                const isSelected = promo.kode === prevSelectedCode;
-                                select.append(`
-                                    <option value="${promo.kode}" ${isSelected ? 'selected' : ''}>
-                                        ${promo.nama} (Potongan ${formatRupiah(promo.diskon_hitung)})
-                                    </option>
-                                `);
+                                const layak = promo.layak !== false;
+                                const isSelected = layak && promo.kode === prevSelectedCode;
+                                const label = layak
+                                    ? `${promo.nama} (Potongan ${formatRupiah(promo.diskon_hitung)})`
+                                    : `${promo.nama} [tidak layak: ${promo.alasan || 'tidak memenuhi syarat'}]`;
+                                select.append(`<option value="${promo.kode}" ${isSelected ? 'selected' : ''} ${layak ? '' : 'disabled'}>${label}</option>`);
                             });
                         } else {
                             $('#promo-hint').text('Tidak ada promosi aktif yang memenuhi syarat.');
@@ -1202,7 +1213,7 @@
 
                         // Re-evaluate selected promo
                         const currentVal = select.val();
-                        selectedPromo = availablePromos.find(p => p.kode === currentVal) || null;
+                        selectedPromo = availablePromos.find(p => p.kode === currentVal && p.layak !== false) || null;
                         calculateSummary();
                     }
                 });
@@ -1211,7 +1222,14 @@
 
         $('#promo_select').on('change', function () {
             const kode = $(this).val();
-            selectedPromo = availablePromos.find(p => p.kode === kode) || null;
+            const promo = availablePromos.find(p => p.kode === kode) || null;
+            if (promo && promo.layak === false) {
+                Swal.fire('Voucher tidak bisa dipakai', `${promo.kode} — ${promo.alasan || 'tidak memenuhi syarat'}.`, 'warning');
+                $(this).val(selectedPromo ? selectedPromo.kode : '');
+                calculateSummary();
+                return;
+            }
+            selectedPromo = promo;
             calculateSummary();
         });
 
