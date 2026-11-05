@@ -23,6 +23,7 @@ use App\Models\ShiftKasir;
 use App\Models\TemplateHargaItem;
 use App\Models\User;
 use App\Models\VoucherPromosi;
+use App\Services\PromoKetersediaan;
 use App\Services\XlsxExportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Carbon\Carbon;
@@ -1241,51 +1242,9 @@ class TransaksiPenjualanController extends Controller
         $hariKe = (int) $tanggal->dayOfWeekIso;
         $itemPayload = $this->buildItemPayload($validated['items'] ?? []);
 
-        $voucher = VoucherPromosi::query()
-            ->with('cabangs:id')
-            ->where('status', true)
-            ->whereDate('aktif_mulai', '<=', $tanggal->toDateString())
-            ->whereDate('aktif_sampai', '>=', $tanggal->toDateString())
-            ->where('minimum_pembelian', '<=', $subtotal)
-            ->where(function ($q) use ($cabangId) {
-                $q->whereHas('cabangs', function ($inner) use ($cabangId) {
-                    $inner->where('cabang.id', $cabangId);
-                })->orWhere(function ($inner) use ($cabangId) {
-                    $inner->whereDoesntHave('cabangs')
-                        ->where(function ($legacy) use ($cabangId) {
-                            $legacy->whereNull('cabang_id')->orWhere('cabang_id', $cabangId);
-                        });
-                });
-            })
-            ->where(function ($q) {
-                $q->whereNull('kuota')->orWhereColumn('terpakai', '<', 'kuota');
-            })
-            ->get()
-            ->filter(function ($item) use ($hariKe, $tanggal) {
-                if (empty($item->hari_aktif) || !is_array($item->hari_aktif)) {
-                    return $this->isPromoAktifPadaJam($item, $tanggal);
-                }
-                $hariSesuai = in_array($hariKe, array_map('intval', $item->hari_aktif), true);
-                return $hariSesuai && $this->isPromoAktifPadaJam($item, $tanggal);
-            })
-            ->map(function ($item) use ($subtotal) {
-                $diskon = $item->tipe_diskon === 'PERSEN'
-                    ? ($subtotal * ((float) $item->nilai_diskon / 100))
-                    : (float) $item->nilai_diskon;
-                $diskon = min($diskon, $subtotal);
-
-                return [
-                    'kode' => $item->kode,
-                    'nama' => $item->nama,
-                    'sumber' => 'VOUCHER',
-                    'tipe_diskon' => $item->tipe_diskon,
-                    'nilai_diskon' => (float) $item->nilai_diskon,
-                    'diskon_hitung' => $diskon,
-                    'minimum_pembelian' => (float) $item->minimum_pembelian,
-                ];
-            })
-            ->filter(fn ($item) => (float) ($item['diskon_hitung'] ?? 0) > 0)
-            ->values();
+        // Semua voucher aktif ikut masuk daftar disertai status layak + alasan,
+        // agar kasir tahu kenapa sebuah kode voucher tidak bisa dipakai.
+        $voucher = collect(app(PromoKetersediaan::class)->voucherEntries($cabangId, $subtotal, $tanggal));
 
         $diskonOtomatis = DiskonOtomatis::query()
             ->with(['cabangs:id', 'pakets:id'])
