@@ -2258,6 +2258,13 @@
                 const e = xhr.responseJSON?.errors;
                 if (e) {
                     const k = Object.keys(e)[0];
+                    if (e.promo_kode || e.promo_sumber) {
+                        selectedPromo = null;
+                        normalizeRowDiscountFromPromo();
+                        renderPromoTable(cachedPromosi);
+                        refreshSummary();
+                        fetchPromosi();
+                    }
                     Swal.fire('Gagal', e[k][0], 'error');
                     return;
                 }

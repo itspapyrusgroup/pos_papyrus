@@ -1580,6 +1580,13 @@
                     if (res && res.errors) {
                         const firstKey = Object.keys(res.errors)[0];
                         msg = res.errors[firstKey][0];
+                        if (res.errors.promo_kode || res.errors.promo_sumber) {
+                            selectedPromo = null;
+                            $('#promo_select').empty().append('<option value="">- Tidak menggunakan promosi -</option>');
+                            $('#promo-hint').text('Voucher/promo ditolak server. Cek ulang pemilihan promosi.');
+                            calculateSummary();
+                            fetchPromotions();
+                        }
                     } else if (res && res.message) {
                         msg = res.message;
                     }

@@ -359,6 +359,7 @@ class InputOrderController extends Controller
                     'minimum_pembelian' => (float) $item->minimum_pembelian,
                 ];
             })
+            ->filter(fn ($item) => (float) ($item['diskon_hitung'] ?? 0) > 0)
             ->values();
 
         $diskonOtomatis = DiskonOtomatis::query()
@@ -601,6 +602,13 @@ class InputOrderController extends Controller
                     $transactionAt,
                     (int) $validated['cabang_id']
                 );
+                $promoSumberInput = strtoupper(trim((string) ($validated['promo_sumber'] ?? '')));
+                $promoKodeInput = strtoupper(trim((string) ($validated['promo_kode'] ?? '')));
+                if ($promoSumberInput !== '' && $promoKodeInput !== '' && (float) $promoDiskonTervalidasi <= 0) {
+                    throw ValidationException::withMessages([
+                        'promo_kode' => ['Voucher/promo tidak valid atau tidak memenuhi syarat saat disimpan. Periksa masa aktif, jam & hari aktif, minimum pembelian, kuota, dan cabang voucher.'],
+                    ]);
+                }
                 $subtotalItem = (float) collect($itemPayload)->sum('subtotal');
                 $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalItem);
                 $koInput = trim((string) ($validated['no_ko'] ?? ''));
@@ -617,6 +625,34 @@ class InputOrderController extends Controller
                         if (in_array((string) $pesanan->status_pembayaran, ['CANCELLED', 'VOID'], true)) {
                             $this->archiveKoForReuse($ko, $transactionAt);
                         } else {
+                            if ($promoSumberInput === 'VOUCHER' && $promoKodeInput !== '') {
+                                $promoBasis = $pesanan->items()
+                                    ->where('is_void', false)
+                                    ->get()
+                                    ->map(fn ($row) => [
+                                        'jenis_item' => $row->paket_id ? 'PAKET' : 'PRODUK',
+                                        'produk_id' => (int) $row->produk_id,
+                                        'paket_id' => (int) $row->paket_id,
+                                        'qty' => (float) $row->qty,
+                                        'harga' => (float) $row->harga,
+                                        'diskon' => (float) $row->diskon,
+                                        'subtotal' => (float) $row->subtotal,
+                                    ])->all();
+                                $promoBasis = array_merge($promoBasis, $this->buildItemPayload($validated['items'] ?? []));
+                                [, $promoDiskon] = $this->applyPromoToItemPayload(
+                                    $promoBasis,
+                                    'VOUCHER',
+                                    $promoKodeInput,
+                                    $transactionAt,
+                                    (int) $validated['cabang_id']
+                                );
+                                if ($promoDiskon <= 0) {
+                                    throw ValidationException::withMessages([
+                                        'promo_kode' => ['Voucher tidak valid untuk item/total KO ini atau diskonnya bernilai nol.'],
+                                    ]);
+                                }
+                            }
+
                             if (!empty($validated['tanggal_selesai'])) {
                                 $ko->update([
                                     'tanggal_selesai' => $validated['tanggal_selesai'],
@@ -624,7 +660,9 @@ class InputOrderController extends Controller
                             }
 
                             $this->appendToExistingOrder($pesanan, $validated, $itemPayload, $promoDiskon, $currentUserId, $transactionAt);
-                            $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                            if ($promoDiskon > 0) {
+                                $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                            }
 
                             $freshOrder = $pesanan->fresh(['kantongOrder']);
                             $nomorKoResult = $freshOrder->kantongOrder?->nomor_ko ?? $koInput;
@@ -649,7 +687,9 @@ class InputOrderController extends Controller
                 }
 
                 $pesananBaru = $this->createNewOrder($validated, $templateHargaId, $itemPayload, $koInput, $promoDiskon, $currentUserId, $transactionAt);
-                $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                if ($promoDiskon > 0) {
+                    $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                }
 
                 $freshOrder = $pesananBaru->fresh(['kantongOrder']);
                 $nomorKoResult = $freshOrder->kantongOrder?->nomor_ko ?? '';
@@ -710,7 +750,9 @@ class InputOrderController extends Controller
         }
 
         $totalTambahan = 0;
-        $diskonOtomatis = $promoDiskon > 0 ? max($promoDiskon, 0) : (float) $pesanan->diskon_otomatis;
+        // Diskon_otomatis dari promo baru; jika tidak ada promo baru, pertahankan existing
+        $diskonLama = max((float) $pesanan->diskon_otomatis, 0);
+        $diskonOtomatis = $promoDiskon > 0 ? max($promoDiskon, 0) : $diskonLama;
 
         foreach ($itemPayload as $item) {
             $totalTambahan += (float) $item['subtotal'];
@@ -736,7 +778,7 @@ class InputOrderController extends Controller
             $this->applyStockMutationForItem($item, $itemCabangId, (int) $pesanan->id, $transactionAt, 'DRAFT', $allowMinusStock);
         }
 
-        $netPerubahanTotal = (float) $totalTambahan - $diskonOtomatis;
+        $netPerubahanTotal = (float) $totalTambahan - ($diskonOtomatis - $diskonLama);
         $totalBaru = max((float) $pesanan->total + $netPerubahanTotal, 0);
         $paidBaru = (float) $pesanan->paid_total;
         $balanceBaru = max(0, $totalBaru - $paidBaru);
