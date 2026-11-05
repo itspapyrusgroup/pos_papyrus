@@ -1562,6 +1562,23 @@ class TransaksiPenjualanController extends Controller
         }
 
         $itemPayloadForValidation = $this->buildItemPayload($validated['items'] ?? []);
+        $promoSumberInput = strtoupper(trim((string) ($validated['promo_sumber'] ?? '')));
+        $promoKodeInput = strtoupper(trim((string) ($validated['promo_kode'] ?? '')));
+        $koInputForRule = trim((string) ($validated['no_ko'] ?? ''));
+        $isKoExistingAppend = false;
+        if ($koInputForRule !== '') {
+            $existingKo = KantongOrder::query()
+                ->with('pesananPenjualan:id,status_pembayaran')
+                ->where('nomor_ko', $koInputForRule)
+                ->where('cabang_id', (int) $validated['cabang_id'])
+                ->first();
+            if ($existingKo?->pesananPenjualan) {
+                $isKoExistingAppend = !in_array((string) $existingKo->pesananPenjualan->status_pembayaran, ['CANCELLED', 'VOID'], true);
+            }
+        }
+        // Voucher pada append ke KO existing divalidasi ulang terhadap SELURUH item KO
+        // di dalam transaksi, jadi jangan tolak dini berdasarkan item request saja.
+        $promoDivalidasiSeluruhKo = $isKoExistingAppend && $promoSumberInput === 'VOUCHER' && $promoKodeInput !== '';
         [$itemPayloadForValidation, $promoDiskonTervalidasi] = $this->applyPromoToItemPayload(
             $itemPayloadForValidation,
             (string) ($validated['promo_sumber'] ?? ''),
@@ -1569,6 +1586,11 @@ class TransaksiPenjualanController extends Controller
             $transactionAt,
             (int) $validated['cabang_id']
         );
+        if ($promoSumberInput !== '' && $promoKodeInput !== '' && !$promoDivalidasiSeluruhKo && (float) $promoDiskonTervalidasi <= 0) {
+            throw ValidationException::withMessages([
+                'promo_kode' => ['Voucher/promo tidak valid atau tidak memenuhi syarat saat disimpan. Periksa masa aktif, jam & hari aktif, minimum pembelian, kuota, dan cabang voucher.'],
+            ]);
+        }
         if (!empty($itemPayloadForValidation)) {
             $subtotalItem = (float) collect($itemPayloadForValidation)->sum('subtotal');
             $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalItem);
@@ -1576,18 +1598,6 @@ class TransaksiPenjualanController extends Controller
             $pembayaranSekarang = (float) collect($validated['payments'] ?? [])->sum(function ($row) {
                 return (float) ($row['nominal'] ?? 0);
             });
-            $koInputForRule = trim((string) ($validated['no_ko'] ?? ''));
-            $isKoExistingAppend = false;
-            if ($koInputForRule !== '') {
-                $existingKo = KantongOrder::query()
-                    ->with('pesananPenjualan:id,status_pembayaran')
-                    ->where('nomor_ko', $koInputForRule)
-                    ->where('cabang_id', (int) $validated['cabang_id'])
-                    ->first();
-                if ($existingKo?->pesananPenjualan) {
-                    $isKoExistingAppend = !in_array((string) $existingKo->pesananPenjualan->status_pembayaran, ['CANCELLED', 'VOID'], true);
-                }
-            }
 
             if ((bool) ($validated['is_booking'] ?? false)) {
                 if ($pembayaranSekarang < 50000) {
@@ -1823,7 +1833,9 @@ class TransaksiPenjualanController extends Controller
 
                             $removeOtp = $this->resolveRemoveOtpForExistingItems($pesanan, $validated);
                             $this->appendToExistingOrder($pesanan, $validated, $itemPayload, $paidTambahan, $promoDiskon, $currentUserId, (int) $shiftKasir->id, $transactionAt, $validated['existing_items'] ?? [], $removeOtp);
-                            $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                            if ($promoDiskon > 0) {
+                                $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                            }
 
                             $response = [
                                 'message' => empty($itemPayload)
@@ -1854,7 +1866,9 @@ class TransaksiPenjualanController extends Controller
                 }
 
                 $pesananBaru = $this->createNewOrder($validated, $templateHargaId, $itemPayload, $paidTambahan, $koInput, $promoDiskon, $currentUserId, (int) $shiftKasir->id, $transactionAt);
-                $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                if ($promoDiskon > 0) {
+                    $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
+                }
 
                 $response = [
                     'message' => 'Transaksi berhasil disimpan',
