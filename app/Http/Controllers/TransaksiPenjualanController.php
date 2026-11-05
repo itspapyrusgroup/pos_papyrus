@@ -1558,7 +1558,10 @@ class TransaksiPenjualanController extends Controller
                 return (float) ($row['nominal'] ?? 0);
             });
 
-            if ((bool) ($validated['is_booking'] ?? false)) {
+            // DP minimal Rp 50.000 hanya wajib untuk booking TANPA voucher;
+            // transaksi booking yang memakai voucher bebas tanpa pembayaran.
+            $bebasDpBooking = $promoSumberInput === 'VOUCHER' && $promoKodeInput !== '';
+            if ((bool) ($validated['is_booking'] ?? false) && !$bebasDpBooking) {
                 if ($pembayaranSekarang < 50000) {
                     throw ValidationException::withMessages([
                         'payments' => ['Untuk booking, DP minimal Rp 50.000.'],
