@@ -90,6 +90,9 @@ class PromosiController extends Controller
             'kuota' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', 'boolean'],
         ]);
+        if ($validated['tipe_diskon'] === 'PERSEN' && (float) $validated['nilai_diskon'] > 100) {
+            throw ValidationException::withMessages(['nilai_diskon' => ['Diskon persen maksimal 100%.']]);
+        }
 
         $cabangIds = $this->extractCabangIds($validated);
         $this->ensureCabangIdsAccessible($cabangIds);
@@ -139,6 +142,9 @@ class PromosiController extends Controller
             'kuota' => ['nullable', 'integer', 'min:1'],
             'status' => ['nullable', 'boolean'],
         ]);
+        if ($validated['tipe_diskon'] === 'PERSEN' && (float) $validated['nilai_diskon'] > 100) {
+            throw ValidationException::withMessages(['nilai_diskon' => ['Diskon persen maksimal 100%.']]);
+        }
 
         $cabangIds = $this->extractCabangIds($validated);
         $this->ensureCabangIdsAccessible($cabangIds);

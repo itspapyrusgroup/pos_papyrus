@@ -1250,6 +1250,8 @@
             $('#payment-status-note').text(statusMeta.note);
             if (selectedPromo) {
                 $('#promo-selected-text').text(`${selectedPromo.kode} - ${selectedPromo.nama} (${formatRupiah(getPromoDiscount(getPromoBasisTotal()))})`);
+            } else if (koState.order?.promo_kode) {
+                $('#promo-selected-text').text(`Promo KO: ${koState.order.promo_kode} (${formatRupiah(existingDiskonOtomatis)})`);
             } else {
                 $('#promo-selected-text').text('Belum ada promosi dipilih.');
             }
@@ -2075,7 +2077,10 @@
                 return;
             }
             const hasExistingItemChanges = Array.isArray(payload.existing_items) && payload.existing_items.length > 0;
-            const allowExistingKoNoNewItems = koState.exists && koState.canAdd && ((payload.payments?.length || 0) > 0 || hasExistingItemChanges);
+            // Voucher KO existing dihitung ulang oleh server dari item yang sudah tersimpan,
+            // jadi promo_diskon di client bisa nol ketika tidak ada item baru di form.
+            const hasApplicablePromo = payload.promo_sumber === 'VOUCHER' && Boolean(payload.promo_kode);
+            const allowExistingKoNoNewItems = koState.exists && koState.canAdd && ((payload.payments?.length || 0) > 0 || hasExistingItemChanges || hasApplicablePromo);
             if (!payload.items.length && !allowExistingKoNoNewItems) {
                 Swal.fire('Validasi', 'Tambahkan minimal satu item, atau untuk KO existing ubah/remove qty item existing / isi pembayaran pelunasan.', 'warning');
                 return;

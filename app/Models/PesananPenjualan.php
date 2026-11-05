@@ -32,6 +32,8 @@ class PesananPenjualan extends Model
         'referral_code',
         'total',
         'diskon_otomatis',
+        'promo_kode',
+        'promo_sumber',
         'paid_total',
         'balance',
         'status_pembayaran',
