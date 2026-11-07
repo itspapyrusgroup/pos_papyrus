@@ -221,6 +221,7 @@ return [
         'laporan-penjualan' => 'laporan.penjualan.view',
         'laporan-penjualan-paket' => 'laporan.penjualan_paket.view',
         'laporan-rekap-penjualan-paket' => 'laporan.rekap_paket.view',
+        'laporan-rekap-penjualan' => 'laporan.rekap_barang_jasa.view',
         'laporan-penjualan-barang-jasa' => 'laporan.penjualan_barang_jasa.view',
         'laporan-rekap-barang-jasa' => 'laporan.rekap_barang_jasa.view',
         'laporan-booking' => 'laporan.booking.view',
