@@ -53,7 +53,20 @@ class LaporanRekapPenjualanController extends Controller
 
         $netSubtotal = $this->netSubtotalPerItemSql();
         $barangJasaRows = (clone $barangJasaQuery)
-            ->with(['produk.satuan'])
+            ->with(['produk.satuan', 'produk.kategoriProduk'])
+            ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw("SUM({$netSubtotal}) as total_subtotal"), DB::raw('COUNT(*) as jumlah_transaksi'))
+            ->groupBy('produk_id')->orderByDesc('total_qty')->get();
+        $barangRows = (clone $barangJasaQuery)
+            ->where(function (Builder $query) {
+                $query->whereHas('produk.kategoriProduk', fn (Builder $category) => $category->where('tipe', 'BARANG'))
+                    ->orWhereDoesntHave('produk.kategoriProduk');
+            })
+            ->with(['produk.satuan', 'produk.kategoriProduk'])
+            ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw("SUM({$netSubtotal}) as total_subtotal"), DB::raw('COUNT(*) as jumlah_transaksi'))
+            ->groupBy('produk_id')->orderByDesc('total_qty')->get();
+        $jasaRows = (clone $barangJasaQuery)
+            ->whereHas('produk.kategoriProduk', fn (Builder $category) => $category->where('tipe', 'JASA'))
+            ->with(['produk.satuan', 'produk.kategoriProduk'])
             ->select('produk_id', DB::raw('SUM(qty) as total_qty'), DB::raw("SUM({$netSubtotal}) as total_subtotal"), DB::raw('COUNT(*) as jumlah_transaksi'))
             ->groupBy('produk_id')->orderByDesc('total_qty')->get();
         $paketRows = (clone $paketQuery)
@@ -62,6 +75,8 @@ class LaporanRekapPenjualanController extends Controller
             ->groupBy('paket_id')->orderByDesc('total_qty')->get();
 
         $barangJasaSummary = ['produk' => $barangJasaRows->count(), 'qty' => (float) $barangJasaRows->sum('total_qty'), 'subtotal' => (float) $barangJasaRows->sum('total_subtotal')];
+        $barangSummary = ['produk' => $barangRows->count(), 'qty' => (float) $barangRows->sum('total_qty'), 'subtotal' => (float) $barangRows->sum('total_subtotal')];
+        $jasaSummary = ['produk' => $jasaRows->count(), 'qty' => (float) $jasaRows->sum('total_qty'), 'subtotal' => (float) $jasaRows->sum('total_subtotal')];
         $paketSummary = ['paket' => $paketRows->count(), 'qty' => (float) $paketRows->sum('total_qty'), 'transaksi' => (int) (clone $paketQuery)->distinct()->count('pesanan_penjualan_id'), 'subtotal' => (float) $paketRows->sum('total_subtotal')];
         $gabunganSummary = [
             'jenis' => $barangJasaSummary['produk'] + $paketSummary['paket'],
@@ -72,7 +87,8 @@ class LaporanRekapPenjualanController extends Controller
         if ($request->boolean('export_xlsx')) {
             $rows = [];
             foreach ($barangJasaRows as $row) {
-                $rows[] = ['Barang/Jasa', $row->produk?->kode ?? '-', $row->produk?->nama ?? 'Produk dihapus', $row->produk?->satuan?->nama ?? '-', (float) $row->total_qty, (int) $row->jumlah_transaksi, 0, 0, (float) $row->total_subtotal];
+                $kategori = strtoupper((string) $row->produk?->kategoriProduk?->tipe) === 'JASA' ? 'Jasa' : 'Barang';
+                $rows[] = [$kategori, $row->produk?->kode ?? '-', $row->produk?->nama ?? 'Produk dihapus', $row->produk?->satuan?->nama ?? '-', (float) $row->total_qty, (int) $row->jumlah_transaksi, 0, 0, (float) $row->total_subtotal];
             }
             foreach ($paketRows as $row) {
                 $rows[] = ['Paket', $row->paket?->kode ?? '-', $row->paket?->nama ?? 'Paket dihapus', '-', (float) $row->total_qty, (int) $row->jumlah_baris, (int) $row->jumlah_transaksi, (float) $row->total_diskon, (float) $row->total_subtotal];
@@ -88,15 +104,19 @@ class LaporanRekapPenjualanController extends Controller
 
         if ($request->boolean('export_pdf')) {
             return Pdf::loadView('pdf.laporan-rekap-penjualan', compact(
-                'barangJasaRows', 'paketRows', 'barangJasaSummary', 'paketSummary', 'gabunganSummary', 'dateFrom', 'dateTo'
+                'barangRows', 'jasaRows', 'paketRows', 'barangSummary', 'jasaSummary', 'paketSummary', 'gabunganSummary', 'dateFrom', 'dateTo'
             ))->setPaper('a4', 'landscape')->download('rekap-penjualan-' . now()->format('Ymd-His') . '.pdf');
         }
 
         return view('pages.pos.laporan-rekap-penjualan', [
             'barangJasaRows' => $barangJasaRows,
+            'barangRows' => $barangRows,
+            'jasaRows' => $jasaRows,
             'paketRows' => $paketRows,
             'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
             'barangJasaSummary' => $barangJasaSummary,
+            'barangSummary' => $barangSummary,
+            'jasaSummary' => $jasaSummary,
             'paketSummary' => $paketSummary,
             'gabunganSummary' => $gabunganSummary,
             'selectedCabangId' => $cabangId,

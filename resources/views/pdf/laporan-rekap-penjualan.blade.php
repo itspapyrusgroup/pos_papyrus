@@ -20,11 +20,21 @@
     <p>Periode: {{ \Carbon\Carbon::parse($dateFrom)->format('d-m-Y') }} s/d {{ \Carbon\Carbon::parse($dateTo)->format('d-m-Y') }}</p>
     <p class="summary">Total jenis: {{ number_format($gabunganSummary['jenis'], 0, ',', '.') }} &nbsp; | &nbsp; Qty: {{ rtrim(rtrim(number_format($gabunganSummary['qty'], 2, ',', '.'), '0'), ',') }} &nbsp; | &nbsp; Penjualan: Rp {{ number_format($gabunganSummary['subtotal'], 0, ',', '.') }}</p>
 
-    <h2>Barang/Jasa</h2>
+    <h2>Barang</h2>
     <table>
-        <thead><tr><th>#</th><th>Kode</th><th>Nama Barang/Jasa</th><th>Satuan</th><th class="num">Qty Terjual</th><th class="num">Jumlah Baris</th><th class="num">Total Penjualan</th></tr></thead>
+        <thead><tr><th>#</th><th>Kode</th><th>Nama Barang</th><th>Satuan</th><th class="num">Qty Terjual</th><th class="num">Jumlah Baris</th><th class="num">Total Penjualan</th></tr></thead>
         <tbody>
-            @forelse($barangJasaRows as $index => $row)
+            @forelse($barangRows as $index => $row)
+                <tr><td>{{ $index + 1 }}</td><td>{{ $row->produk?->kode ?? '-' }}</td><td>{{ $row->produk?->nama ?? 'Produk dihapus' }}</td><td>{{ $row->produk?->satuan?->nama ?? '-' }}</td><td class="num">{{ rtrim(rtrim(number_format((float) $row->total_qty, 2, ',', '.'), '0'), ',') }}</td><td class="num">{{ number_format((int) $row->jumlah_transaksi, 0, ',', '.') }}</td><td class="num">Rp {{ number_format((float) $row->total_subtotal, 0, ',', '.') }}</td></tr>
+            @empty<tr><td colspan="7">Tidak ada data.</td></tr>@endforelse
+        </tbody>
+    </table>
+
+    <h2>Jasa</h2>
+    <table>
+        <thead><tr><th>#</th><th>Kode</th><th>Nama Jasa</th><th>Satuan</th><th class="num">Qty Terjual</th><th class="num">Jumlah Baris</th><th class="num">Total Penjualan</th></tr></thead>
+        <tbody>
+            @forelse($jasaRows as $index => $row)
                 <tr><td>{{ $index + 1 }}</td><td>{{ $row->produk?->kode ?? '-' }}</td><td>{{ $row->produk?->nama ?? 'Produk dihapus' }}</td><td>{{ $row->produk?->satuan?->nama ?? '-' }}</td><td class="num">{{ rtrim(rtrim(number_format((float) $row->total_qty, 2, ',', '.'), '0'), ',') }}</td><td class="num">{{ number_format((int) $row->jumlah_transaksi, 0, ',', '.') }}</td><td class="num">Rp {{ number_format((float) $row->total_subtotal, 0, ',', '.') }}</td></tr>
             @empty<tr><td colspan="7">Tidak ada data.</td></tr>@endforelse
         </tbody>
