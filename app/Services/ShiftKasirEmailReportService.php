@@ -81,9 +81,14 @@ class ShiftKasirEmailReportService
             })
             ->values();
 
-        $totalPembayaranKotor = (float) $paymentByMethod->sum('total_kotor');
-        $totalPembayaranVoid = (float) $paymentByMethod->sum('total_void');
-        $pendapatanBersih = (float) $paymentByMethod->sum('total');
+        $privePaymentCodes = ['PRIVE', 'PRIV', 'WASTE'];
+        $paymentByCashInMethod = $paymentByMethod->reject(function (array $method) use ($privePaymentCodes) {
+            return in_array(strtoupper(trim((string) ($method['kode'] ?? ''))), $privePaymentCodes, true)
+                || in_array(strtoupper(trim((string) ($method['nama'] ?? ''))), $privePaymentCodes, true);
+        });
+        $totalPembayaranKotor = (float) $paymentByCashInMethod->sum('total_kotor');
+        $totalPembayaranVoid = (float) $paymentByCashInMethod->sum('total_void');
+        $pendapatanBersih = (float) $paymentByCashInMethod->sum('total');
 
         // Build shift detail
         $shiftDetail = $this->buildShiftDetail($closedShift);
@@ -344,7 +349,7 @@ class ShiftKasirEmailReportService
             'order_hari_ini_dp' => 0.0,
             'order_hari_ini_lunas' => 0.0,
             'metode' => array_fill_keys($metodeIds, 0.0),
-            'omzet_penjualan' => (float) $payments->sum('nominal'),
+            'omzet_penjualan' => 0.0,
             'setoran' => (float) ($closedShift->kas_fisik ?? 0),
             'selisih' => 0.0,
             'total_internal' => 0.0,
@@ -364,12 +369,16 @@ class ShiftKasirEmailReportService
         }
 
         $totalsByCode = $metodeColumns->mapWithKeys(function ($method) {
-            return [(int) $method->id => strtoupper(trim((string) $method->kode))];
+            return [(int) $method->id => [
+                'kode' => strtoupper(trim((string) $method->kode)),
+                'nama' => strtoupper(trim((string) $method->nama)),
+            ]];
         });
         $sumByCodes = function (array $codes) use ($totalsByCode, $totals): float {
             return (float) collect($totals['metode'])->reduce(function ($carry, $nominal, $metodeId) use ($totalsByCode, $codes) {
-                $kode = (string) ($totalsByCode->get((int) $metodeId) ?? '');
-                if (in_array($kode, $codes, true)) {
+                $method = (array) ($totalsByCode->get((int) $metodeId) ?? []);
+                if (in_array((string) ($method['kode'] ?? ''), $codes, true)
+                    || in_array((string) ($method['nama'] ?? ''), $codes, true)) {
                     return (float) $carry + (float) $nominal;
                 }
 
@@ -381,6 +390,10 @@ class ShiftKasirEmailReportService
         $totals['total_internal'] = $sumByCodes(['INT+PRIV', 'INT_PRIV', 'INTERNAL', 'INTPRIV']);
         $totals['total_prive'] = $sumByCodes(['PRIVE', 'PRIV', 'WASTE']);
         $totals['total_voucher'] = $sumByCodes(['VOUCHER']);
+        $totals['omzet_penjualan'] = max(
+            (float) $payments->sum('nominal') - $totals['total_prive'],
+            0
+        );
 
         return [
             'report_date' => $reportDate,

@@ -54,6 +54,17 @@
         </div>
     </div>
 
+    <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2 mb-3" id="nxtether_panel">
+        <strong>NX Tether:</strong>
+        <span id="nxtether_status" class="badge bg-secondary">Memeriksa pendamping lokal…</span>
+        @if(auth()->user()?->permissions()->contains('kode', 'studio.nxtether.manage'))
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn_source_folder">Pilih Folder Sumber</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn_destination_folder">Pilih Folder Tujuan</button>
+        @endif
+        <small class="text-muted" id="nxtether_folder_info">Folder belum dipilih.</small>
+        <small class="w-100 text-muted">Foto dipindahkan ke subfolder KO saat sesi foto aktif dan NX Tether terdeteksi.</small>
+    </div>
+
     <div class="card mb-3">
         <div class="card-body">
             <div class="row g-3 align-items-end">
@@ -129,6 +140,7 @@
             const URL_CALL = @json(url('/antrian-studio'));
             const URL_TRACKING_DETAIL_BASE = @json(url('/antrian-studio'));
             const URL_TRACKING_TOGGLE_BASE = @json(url('/antrian-studio'));
+            const NXTETHER_BRIDGE_URL = 'http://127.0.0.1:18765/status';
             let boardData = @json($boardData ?? []);
             let lastBoardSignature = '';
             let currentTrackingQueueId = null;
@@ -137,6 +149,12 @@
             let fallbackPollingId = null;
             let isSseConnected = false;
             let lastKnownQueueId = 0;
+            let sourceDirectoryHandle = null;
+            let destinationDirectoryHandle = null;
+            let nxTetherRunning = false;
+            let folderScanBusy = false;
+            const processedPhotoKeys = new Set();
+            const sourceBaselineNames = new Set();
             (boardData || []).forEach(st => {
                 (st.items || []).forEach(it => {
                     if (parseInt(it.id, 10) > lastKnownQueueId) lastKnownQueueId = parseInt(it.id, 10);
@@ -222,6 +240,105 @@
                 const div = document.createElement('div');
                 div.textContent = value ?? '';
                 return div.innerHTML;
+            }
+
+            async function choosePhotoFolder(kind) {
+                if (!window.showDirectoryPicker) {
+                    Swal.fire({ icon: 'error', title: 'Browser tidak mendukung', text: 'Gunakan Chrome atau Edge versi terbaru untuk memilih folder.' });
+                    return;
+                }
+                try {
+                    const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
+                    if (kind === 'source') {
+                        sourceDirectoryHandle = handle;
+                        sourceBaselineNames.clear();
+                        for await (const [name, entry] of handle.entries()) {
+                            if (entry.kind === 'file') sourceBaselineNames.add(name);
+                        }
+                    } else {
+                        if (sourceDirectoryHandle && await sourceDirectoryHandle.isSameEntry(handle)) {
+                            Swal.fire({ icon: 'warning', title: 'Folder sama', text: 'Folder sumber dan tujuan harus berbeda.' });
+                            return;
+                        }
+                        destinationDirectoryHandle = handle;
+                    }
+                    updatePhotoFolderLabel();
+                    scanNxtetherPhotos();
+                } catch (error) {
+                    if (error?.name !== 'AbortError') {
+                        Swal.fire({ icon: 'error', title: 'Gagal memilih folder', text: error?.message || 'Izin folder tidak diberikan.' });
+                    }
+                }
+            }
+
+            function updatePhotoFolderLabel() {
+                const source = sourceDirectoryHandle?.name || 'belum dipilih';
+                const destination = destinationDirectoryHandle?.name || 'belum dipilih';
+                $('#nxtether_folder_info').text(`Sumber: ${source} · Tujuan: ${destination}`);
+            }
+
+            async function refreshNxtetherStatus() {
+                try {
+                    const response = await fetch(NXTETHER_BRIDGE_URL, { cache: 'no-store' });
+                    const status = await response.json();
+                    nxTetherRunning = response.ok && status.nxTetherRunning === true;
+                    $('#nxtether_status')
+                        .toggleClass('bg-success', nxTetherRunning)
+                        .toggleClass('bg-danger', !nxTetherRunning)
+                        .text(nxTetherRunning ? 'Terdeteksi' : 'Tidak terdeteksi');
+                } catch (_) {
+                    nxTetherRunning = false;
+                    $('#nxtether_status').removeClass('bg-success').addClass('bg-danger').text('Pendamping tidak aktif');
+                }
+                scanNxtetherPhotos();
+            }
+
+            async function ensureDirectoryPermission(handle) {
+                let permission = await handle.queryPermission({ mode: 'readwrite' });
+                if (permission !== 'granted') permission = await handle.requestPermission({ mode: 'readwrite' });
+                return permission === 'granted';
+            }
+
+            async function scanNxtetherPhotos() {
+                if (folderScanBusy || !nxTetherRunning || !sourceDirectoryHandle || !destinationDirectoryHandle) return;
+                const activeQueue = (boardData || []).flatMap((studio) => studio.items || [])
+                    .find((item) => item.start_at && !item.end_at && item.no_ko && item.no_ko !== '-');
+                if (!activeQueue) return;
+                folderScanBusy = true;
+                try {
+                    const sourceAllowed = await ensureDirectoryPermission(sourceDirectoryHandle);
+                    const destinationAllowed = await ensureDirectoryPermission(destinationDirectoryHandle);
+                    if (!sourceAllowed || !destinationAllowed) return;
+                    const koFolderName = String(activeQueue.no_ko).replace(/[<>:"/\\|?*]/g, '_').trim().replace(/[. ]+$/g, '');
+                    if (!koFolderName) return;
+                    const koHandle = await destinationDirectoryHandle.getDirectoryHandle(koFolderName, { create: true });
+                    const extensions = new Set(['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.nef', '.nrw', '.heic']);
+                    for await (const [name, entry] of sourceDirectoryHandle.entries()) {
+                        if (entry.kind !== 'file') continue;
+                        const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
+                        if (!extensions.has(ext)) continue;
+                        if (sourceBaselineNames.has(name)) continue;
+                        const file = await entry.getFile();
+                        const key = `${name}:${file.size}:${file.lastModified}`;
+                        if (processedPhotoKeys.has(key)) continue;
+                        await new Promise((resolve) => setTimeout(resolve, 800));
+                        const stableFile = await entry.getFile();
+                        if (stableFile.size !== file.size || stableFile.lastModified !== file.lastModified) continue;
+                        let targetName = name;
+                        try { await koHandle.getFileHandle(targetName); targetName = `${Date.now()}_${name}`; } catch (_) {}
+                        const targetHandle = await koHandle.getFileHandle(targetName, { create: true });
+                        const writable = await targetHandle.createWritable();
+                        await writable.write(await stableFile.arrayBuffer());
+                        await writable.close();
+                        await entry.remove();
+                        processedPhotoKeys.add(key);
+                        sourceBaselineNames.add(name);
+                    }
+                } catch (error) {
+                    console.warn('Pemantauan foto NX Tether:', error);
+                } finally {
+                    folderScanBusy = false;
+                }
             }
 
             function currentTanggal() {
@@ -632,6 +749,8 @@
                 refreshByFilter(true);
                 connectStream();
             });
+            $('#btn_source_folder').on('click', () => choosePhotoFolder('source'));
+            $('#btn_destination_folder').on('click', () => choosePhotoFolder('destination'));
             $('#filter_studio_id, #filter_tanggal_antrian').on('change', function () {
                 const studioText = $('#filter_studio_id option:selected').text() || '-';
                 $('#studio_aktif_label').text(studioText);
@@ -646,6 +765,10 @@
                 }
                 updateVisibleTimers();
             }, 1000);
+            refreshNxtetherStatus();
+            setInterval(() => {
+                if (!document.hidden) refreshNxtetherStatus();
+            }, 3000);
 
             $('#studio_board').on('click', '.btn-call', function () {
                 const id = $(this).data('id');

@@ -105,6 +105,32 @@ class MemberController extends Controller
         return view('pages.member.referral-settings', compact('codes', 'availableCount'));
     }
 
+    public function pointSettings()
+    {
+        $rupiahPerPoint = (int) (DB::table('member_point_settings')->where('id', 1)->value('rupiah_per_point') ?? 10000);
+
+        return view('pages.member.point-settings', compact('rupiahPerPoint'));
+    }
+
+    public function updatePointSettings(Request $request)
+    {
+        $validated = $request->validate([
+            'rupiah_per_point' => ['required', 'integer', 'min:1', 'max:1000000000'],
+        ], [
+            'rupiah_per_point.required' => 'Nilai rupiah per poin wajib diisi.',
+            'rupiah_per_point.integer' => 'Nilai rupiah per poin harus berupa bilangan bulat.',
+            'rupiah_per_point.min' => 'Nilai rupiah per poin minimal Rp1.',
+            'rupiah_per_point.max' => 'Nilai rupiah per poin maksimal Rp1.000.000.000.',
+        ]);
+
+        DB::table('member_point_settings')->updateOrInsert(
+            ['id' => 1],
+            ['rupiah_per_point' => $validated['rupiah_per_point'], 'updated_at' => now()]
+        );
+
+        return redirect()->route('konfigurasi.member-points')->with('success', 'Konfigurasi poin member berhasil disimpan.');
+    }
+
     public function storeCustomReferralCode(Request $request)
     {
         $validated = $request->validate([

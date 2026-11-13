@@ -120,13 +120,21 @@
 
             <hr>
 
+            <div class="form-check mb-3">
+                <input class="form-check-input" type="checkbox" name="update_template_cabang_lain" value="1" id="update_template_cabang_lain">
+                <label class="form-check-label" for="update_template_cabang_lain">Jika template harga dipakai cabang lain, ubah harga di cabang tersebut juga</label>
+                <div class="form-text">Jika tidak dicentang, template akan dipisahkan untuk cabang PO agar harga cabang lain tetap.</div>
+            </div>
+
             <div class="table-responsive">
+                <div class="form-text mb-2">Harga jual yang disimpan akan memperbarui harga produk pada template harga cabang PO ini.</div>
                 <table class="table table-bordered" id="tabel-item">
                     <thead>
                         <tr>
                             <th>Produk</th>
                             <th width="120">Qty</th>
-                            <th width="180">Harga</th>
+                            <th width="160">Harga Beli</th>
+                            <th width="160">Harga Jual</th>
                             <th>Catatan</th>
                             <th width="60"></th>
                         </tr>
@@ -143,6 +151,7 @@
                             </td>
                             <td><input type="number" step="0.01" min="0.01" class="form-control" name="qty[]"></td>
                             <td><input type="number" step="0.01" min="0" class="form-control" name="harga[]" value="0"></td>
+                            <td><input type="number" step="0.01" min="0" class="form-control harga-jual-input" name="harga_jual[]" value="0"></td>
                             <td><input type="text" class="form-control" name="catatan_item[]"></td>
                             <td><button type="button" class="btn btn-sm btn-outline-danger btn-hapus-item" disabled>Hapus</button></td>
                         </tr>
@@ -186,6 +195,7 @@
             </td>
             <td><input type="number" step="0.01" min="0.01" class="form-control" name="qty[]"></td>
             <td><input type="number" step="0.01" min="0" class="form-control" name="harga[]" value="0"></td>
+            <td><input type="number" step="0.01" min="0" class="form-control harga-jual-input" name="harga_jual[]" value="0"></td>
             <td><input type="text" class="form-control" name="catatan_item[]"></td>
             <td><button type="button" class="btn btn-sm btn-outline-danger btn-hapus-item">Hapus</button></td>
         `;
@@ -206,8 +216,20 @@
             }
         }
         if (data.qty) row.querySelector('[name="qty[]"]').value = String(data.qty);
+        if (data.harga_jual !== undefined) row.querySelector('[name="harga_jual[]"]').value = String(data.harga_jual);
         if (data.catatan) row.querySelector('[name="catatan_item[]"]').value = data.catatan;
     }
+
+    document.addEventListener('input', function (event) {
+        if (event.target.matches('[name="harga_jual[]"]')) event.target.dataset.userEdited = '1';
+    });
+    document.addEventListener('change', function (event) {
+        if (!event.target.matches('select[name="produk_id[]"]')) return;
+        const input = event.target.closest('tr')?.querySelector('[name="harga_jual[]"]');
+        if (!input || input.dataset.userEdited === '1') return;
+        const produk = produkOptionsJson.find((item) => String(item.id) === String(event.target.value));
+        if (produk) input.value = String(produk.harga_jual || 0);
+    });
 
     function fillRowsFromPermintaanItems(items = []) {
         if (!Array.isArray(items) || !items.length) return;

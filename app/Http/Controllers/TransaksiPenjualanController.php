@@ -238,7 +238,18 @@ class TransaksiPenjualanController extends Controller
 
         $summaryQuery = clone $query;
 
+        $paymentsInPeriod = function ($paymentQuery) use ($request) {
+            if ($request->filled('date_from')) {
+                $paymentQuery->whereDate('tanggal_bayar', '>=', $request->input('date_from'));
+            }
+            if ($request->filled('date_to')) {
+                $paymentQuery->whereDate('tanggal_bayar', '<=', $request->input('date_to'));
+            }
+            $paymentQuery->with('metodePembayaran:id,nama');
+        };
+
         $orders = $query
+            ->with(['pembayaran' => $paymentsInPeriod])
             ->withSum(['voidLogs as void_total_order' => function ($q) use ($request) {
                 $q->whereIn('tipe_void', ['FULL', 'PARTIAL']);
                 if ($request->filled('date_from')) {
@@ -462,6 +473,7 @@ class TransaksiPenjualanController extends Controller
                     $q->where('nominal', '<', 0);
                 }], 'nominal')
                 ->orderByDesc('created_at')
+                ->with(['pembayaran' => $paymentsInPeriod])
                 ->get();
 
             $rowsXlsx = $exportOrders->map(function ($order) {
@@ -475,6 +487,7 @@ class TransaksiPenjualanController extends Controller
                     (float) ($order->void_total_order ?? 0),
                     (float) $order->total,
                     (float) ($order->paid_gross_period ?? 0),
+                    $this->formatPaymentMethods($order->pembayaran),
                     abs((float) ($order->paid_void_period ?? 0)),
                     (float) ($order->paid_total_period ?? 0),
                     (float) $order->balance,
@@ -484,11 +497,16 @@ class TransaksiPenjualanController extends Controller
 
             return app(XlsxExportService::class)->download(
                 'laporan-penjualan-' . now()->format('Ymd-His') . '.xlsx',
-                ['Tanggal', 'Cabang', 'No SO', 'No KO', 'Customer', 'Total Kotor', 'Void', 'Total Bersih', 'Terbayar Kotor Periode', 'Void Pembayaran Periode', 'Terbayar Bersih Periode', 'Sisa', 'Status'],
+                ['Tanggal', 'Cabang', 'No SO', 'No KO', 'Customer', 'Total Kotor', 'Void', 'Total Bersih', 'Terbayar Kotor Periode', 'Metode Pembayaran', 'Void Pembayaran Periode', 'Terbayar Bersih Periode', 'Sisa', 'Status'],
                 $rowsXlsx,
                 'Penjualan'
             );
         }
+
+        $orders->getCollection()->transform(function ($order) {
+            $order->payment_methods_summary = $this->formatPaymentMethods($order->pembayaran);
+            return $order;
+        });
 
         return view('pages.pos.laporan-penjualan', [
             'orders' => $orders,
@@ -510,6 +528,20 @@ class TransaksiPenjualanController extends Controller
             'paymentDaily' => $paymentDaily,
             'voidDaily' => $voidDaily,
         ]);
+    }
+
+    private function formatPaymentMethods(iterable $payments): string
+    {
+        return collect($payments)
+            ->groupBy(fn ($payment) => (int) ($payment->metode_pembayaran_id ?? 0))
+            ->map(function ($methodPayments) {
+                $methodName = trim((string) ($methodPayments->first()?->metodePembayaran?->nama ?? 'Metode tidak diketahui'));
+                $amount = (float) $methodPayments->sum('nominal');
+
+                return $methodName . ': Rp ' . number_format($amount, 0, ',', '.');
+            })
+            ->values()
+            ->implode('; ');
     }
 
     public function laporanPaket(Request $request)
