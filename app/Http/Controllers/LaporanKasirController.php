@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Services\XlsxExportService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class LaporanKasirController extends Controller
 {
@@ -179,7 +180,17 @@ class LaporanKasirController extends Controller
             $paymentQuery->where('kasir_user_id', $kasirId);
         }
 
+        $privePaymentCodes = ['PRIVE', 'PRIV', 'WASTE'];
+        $priveMethodIds = MetodePembayaran::query()
+            ->where(function ($query) use ($privePaymentCodes) {
+                $query->whereIn(DB::raw('UPPER(TRIM(kode))'), $privePaymentCodes)
+                    ->orWhereIn(DB::raw('UPPER(TRIM(nama))'), $privePaymentCodes);
+            })
+            ->pluck('id')
+            ->all();
+
         $paymentGrouped = (clone $paymentQuery)
+            ->when(!empty($priveMethodIds), fn ($query) => $query->whereNotIn('metode_pembayaran_id', $priveMethodIds))
             ->selectRaw('
                 kasir_user_id,
                 COALESCE(SUM(CASE WHEN nominal > 0 THEN nominal ELSE 0 END), 0) as total_pembayaran_kotor
@@ -584,14 +595,17 @@ class LaporanKasirController extends Controller
                     }
                 }
 
-                $totals['omzet_penjualan'] = (float) $rows->sum('nominal');
                 $totalsByCode = $metodeColumns->mapWithKeys(function ($method) {
-                    return [(int) $method->id => strtoupper(trim((string) $method->kode))];
+                    return [(int) $method->id => [
+                        'kode' => strtoupper(trim((string) $method->kode)),
+                        'nama' => strtoupper(trim((string) $method->nama)),
+                    ]];
                 });
                 $sumByCodes = function (array $codes) use ($totalsByCode, $totals): float {
                     return (float) collect($totals['metode'])->reduce(function ($carry, $nominal, $metodeId) use ($totalsByCode, $codes) {
-                        $kode = (string) ($totalsByCode->get((int) $metodeId) ?? '');
-                        if (in_array($kode, $codes, true)) {
+                        $method = (array) ($totalsByCode->get((int) $metodeId) ?? []);
+                        if (in_array((string) ($method['kode'] ?? ''), $codes, true)
+                            || in_array((string) ($method['nama'] ?? ''), $codes, true)) {
                             return (float) $carry + (float) $nominal;
                         }
 
@@ -604,6 +618,10 @@ class LaporanKasirController extends Controller
                 $totals['total_internal'] = $sumByCodes(['INT+PRIV', 'INT_PRIV', 'INTERNAL', 'INTPRIV']);
                 $totals['total_prive'] = $sumByCodes(['PRIVE', 'PRIV', 'WASTE']);
                 $totals['total_voucher'] = $sumByCodes(['VOUCHER']);
+                $totals['omzet_penjualan'] = max(
+                    (float) $rows->sum('nominal') - $totals['total_prive'],
+                    0
+                );
 
                 return [
                     'kasir_user_id' => (int) $kasirUserId,

@@ -274,6 +274,7 @@
                     <th class="text-end">Void</th>
                     <th class="text-end">Net</th>
                     <th class="text-end">Terbayar (Periode)</th>
+                    <th>Metode Pembayaran</th>
                     <th class="text-end">Sisa</th>
                     <th>Status</th>
                     <th>Aksi</th>
@@ -292,6 +293,7 @@
                         <td class="text-end text-danger">- Rp {{ number_format((float) ($order->void_total_order ?? 0), 0, ',', '.') }}</td>
                         <td class="text-end">Rp {{ number_format((float) $order->total, 0, ',', '.') }}</td>
                         <td class="text-end">Rp {{ number_format((float) ($order->paid_total_period ?? 0), 0, ',', '.') }}</td>
+                        <td>{{ $order->payment_methods_summary ?: '-' }}</td>
                         <td class="text-end">Rp {{ number_format((float) $order->balance, 0, ',', '.') }}</td>
                         <td>
                             <span class="badge bg-{{ $order->status_pembayaran === 'PAID' ? 'success' : ($order->status_pembayaran === 'PARTIALLY_PAID' ? 'warning text-dark' : ($order->status_pembayaran === 'VOID' ? 'danger' : 'secondary')) }}">
@@ -304,7 +306,7 @@
                     </tr>
                 @empty
                     <tr>
-                        <td colspan="13" class="text-center text-muted">Data penjualan tidak ditemukan.</td>
+                        <td colspan="14" class="text-center text-muted">Data penjualan tidak ditemukan.</td>
                     </tr>
                 @endforelse
             </tbody>
