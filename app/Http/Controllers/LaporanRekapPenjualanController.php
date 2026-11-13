@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\PesananPenjualanItem;
+use App\Models\Produk;
 use App\Services\XlsxExportService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Database\Eloquent\Builder;
@@ -73,6 +74,7 @@ class LaporanRekapPenjualanController extends Controller
             ->with('paket')
             ->select('paket_id', DB::raw('SUM(qty) as total_qty'), DB::raw("SUM(diskon + subtotal - ({$netSubtotal})) as total_diskon"), DB::raw("SUM({$netSubtotal}) as total_subtotal"), DB::raw('COUNT(*) as jumlah_baris'), DB::raw('COUNT(DISTINCT pesanan_penjualan_id) as jumlah_transaksi'))
             ->groupBy('paket_id')->orderByDesc('total_qty')->get();
+        $paketItemRows = $this->buildPaketItemRekap(clone $paketQuery);
 
         $barangJasaSummary = ['produk' => $barangJasaRows->count(), 'qty' => (float) $barangJasaRows->sum('total_qty'), 'subtotal' => (float) $barangJasaRows->sum('total_subtotal')];
         $barangSummary = ['produk' => $barangRows->count(), 'qty' => (float) $barangRows->sum('total_qty'), 'subtotal' => (float) $barangRows->sum('total_subtotal')];
@@ -83,6 +85,19 @@ class LaporanRekapPenjualanController extends Controller
             'qty' => $barangJasaSummary['qty'] + $paketSummary['qty'],
             'subtotal' => $barangJasaSummary['subtotal'] + $paketSummary['subtotal'],
         ];
+
+        if ($request->boolean('export_item_xlsx')) {
+            $rows = $paketItemRows->map(fn ($row) => [
+                $row['jenis'], $row['kode'], $row['nama'], $row['satuan'], $row['total_qty'], $row['jumlah_paket'],
+            ])->all();
+
+            return app(XlsxExportService::class)->download(
+                'rekap-item-dalam-paket-' . now()->format('Ymd-His') . '.xlsx',
+                ['Jenis', 'Kode Item', 'Nama Item', 'Satuan', 'Total Qty Dalam Paket Terjual', 'Jumlah Paket Terjual'],
+                $rows,
+                'Rekap Item Paket'
+            );
+        }
 
         if ($request->boolean('export_xlsx')) {
             $rows = [];
@@ -113,6 +128,7 @@ class LaporanRekapPenjualanController extends Controller
             'barangRows' => $barangRows,
             'jasaRows' => $jasaRows,
             'paketRows' => $paketRows,
+            'paketItemRows' => $paketItemRows,
             'cabangs' => $this->accessibleCabangQuery()->get(['id', 'nama']),
             'barangJasaSummary' => $barangJasaSummary,
             'barangSummary' => $barangSummary,
@@ -123,6 +139,67 @@ class LaporanRekapPenjualanController extends Controller
             'dateFrom' => $dateFrom,
             'dateTo' => $dateTo,
         ]);
+    }
+
+    private function buildPaketItemRekap(Builder $packageSalesQuery)
+    {
+        $sales = $packageSalesQuery
+            ->with(['paket.items.produk.kategoriProduk', 'paket.items.produk.satuan'])
+            ->get();
+
+        $components = [];
+        $customProductIds = collect();
+        foreach ($sales as $sale) {
+            $customItems = is_array($sale->custom_paket_items) ? $sale->custom_paket_items : [];
+            if ($customItems !== []) {
+                foreach ($customItems as $item) {
+                    $productId = (int) ($item['produk_id'] ?? 0);
+                    if ($productId < 1) continue;
+                    $customProductIds->push($productId);
+                    $components[] = [
+                        'sale' => $sale,
+                        'product_id' => $productId,
+                        'qty' => (float) ($item['qty'] ?? 1) * (float) $sale->qty,
+                    ];
+                }
+                continue;
+            }
+
+            foreach (($sale->paket?->items ?? collect()) as $item) {
+                $components[] = [
+                    'sale' => $sale,
+                    'product_id' => (int) $item->produk_id,
+                    'qty' => (float) $item->qty * (float) $sale->qty,
+                    'product' => $item->produk,
+                ];
+            }
+        }
+
+        $customProducts = $customProductIds->unique()->isNotEmpty()
+            ? Produk::query()->with(['kategoriProduk', 'satuan'])->whereIn('id', $customProductIds->unique())->get()->keyBy('id')
+            : collect();
+        $grouped = [];
+        foreach ($components as $component) {
+            $product = $component['product'] ?? $customProducts->get($component['product_id']);
+            if (!$product) continue;
+            $type = strtoupper((string) ($product->kategoriProduk?->tipe ?? ''));
+            if (!in_array($type, ['BARANG', 'JASA'], true)) $type = 'BARANG';
+            $key = $type . ':' . $product->id;
+            if (!isset($grouped[$key])) {
+                $grouped[$key] = [
+                    'jenis' => $type,
+                    'kode' => $product->kode ?? '-',
+                    'nama' => $product->nama ?? '-',
+                    'satuan' => $product->satuan?->nama ?? '-',
+                    'total_qty' => 0.0,
+                    'jumlah_paket' => 0.0,
+                ];
+            }
+            $grouped[$key]['total_qty'] += $component['qty'];
+            $grouped[$key]['jumlah_paket'] += (float) $component['sale']->qty;
+        }
+
+        return collect($grouped)->sortByDesc('total_qty')->values();
     }
 
     private function netSubtotalPerItemSql(): string

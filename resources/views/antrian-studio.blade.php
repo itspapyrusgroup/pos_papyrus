@@ -57,8 +57,10 @@
     <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2 mb-3" id="nxtether_panel">
         <strong>NX Tether:</strong>
         <span id="nxtether_status" class="badge bg-secondary">Memeriksa pendamping lokal…</span>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="btn_source_folder">Pilih Folder Sumber</button>
-        <button type="button" class="btn btn-sm btn-outline-primary" id="btn_destination_folder">Pilih Folder Tujuan</button>
+        @if(auth()->user()?->permissions()->contains('kode', 'studio.nxtether.manage'))
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn_source_folder">Pilih Folder Sumber</button>
+            <button type="button" class="btn btn-sm btn-outline-primary" id="btn_destination_folder">Pilih Folder Tujuan</button>
+        @endif
         <small class="text-muted" id="nxtether_folder_info">Folder belum dipilih.</small>
         <small class="w-100 text-muted">Foto dipindahkan ke subfolder KO saat sesi foto aktif dan NX Tether terdeteksi.</small>
     </div>

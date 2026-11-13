@@ -22,7 +22,7 @@
         <div class="col-md-2"><label class="form-label">No KO</label><input type="text" name="no_ko" class="form-control" value="{{ request('no_ko') }}" placeholder="KO-..."></div>
         <div class="col-md-2"><label class="form-label">Barang/Jasa</label><input type="text" name="produk" class="form-control" value="{{ request('produk') }}" placeholder="Nama/Kode"></div>
         <div class="col-md-2"><label class="form-label">Paket</label><input type="text" name="paket" class="form-control" value="{{ request('paket') }}" placeholder="Nama/Kode"></div>
-        <div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-primary">Tarik Rekap</button><button type="submit" name="export_xlsx" value="1" class="btn btn-success">Export Excel</button><button type="submit" name="export_pdf" value="1" class="btn btn-danger">Export PDF</button><a href="{{ route('laporan-rekap-penjualan') }}" class="btn btn-outline-secondary">Reset</a></div>
+        <div class="col-12 d-flex flex-wrap gap-2"><button class="btn btn-primary">Tarik Rekap</button><button type="submit" name="export_xlsx" value="1" class="btn btn-success">Export Excel</button><button type="submit" name="export_item_xlsx" value="1" class="btn btn-outline-success">Export Rekap Isi Paket</button><button type="submit" name="export_pdf" value="1" class="btn btn-danger">Export PDF</button><a href="{{ route('laporan-rekap-penjualan') }}" class="btn btn-outline-secondary">Reset</a></div>
     </form>
 </div></div>
 
@@ -59,6 +59,16 @@
         <div class="col-md-4"><div class="card h-100"><div class="card-body"><small class="text-muted">Total Penjualan</small><h5 class="mb-0">Rp {{ number_format($barangSummary['subtotal'], 0, ',', '.') }}</h5></div></div></div>
     </div>
     @include('pages.pos.partials.rekap-barang-jasa-table', ['rekapRows' => $barangRows, 'emptyMessage' => 'Belum ada penjualan barang untuk filter ini.'])
+    @php($barangPaketRows = $paketItemRows->where('jenis', 'BARANG'))
+    <div class="card mt-3"><div class="card-header"><strong>Barang dalam Paket Terjual</strong></div><div class="card-body table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0"><thead class="table-light"><tr><th>Kode</th><th>Nama Barang</th><th>Satuan</th><th class="text-end">Total Qty dalam Paket</th><th class="text-end">Paket Terjual</th></tr></thead><tbody>
+            @forelse($barangPaketRows as $item)
+                <tr><td>{{ $item['kode'] }}</td><td>{{ $item['nama'] }}</td><td>{{ $item['satuan'] }}</td><td class="text-end">{{ rtrim(rtrim(number_format($item['total_qty'], 2, ',', '.'), '0'), ',') }}</td><td class="text-end">{{ rtrim(rtrim(number_format($item['jumlah_paket'], 2, ',', '.'), '0'), ',') }}</td></tr>
+            @empty
+                <tr><td colspan="5" class="text-center text-muted">Tidak ada barang dalam paket terjual.</td></tr>
+            @endforelse
+        </tbody></table>
+    </div></div>
 </section>
 
 <section data-rekap-panel="jasa" hidden>
@@ -68,6 +78,16 @@
         <div class="col-md-4"><div class="card h-100"><div class="card-body"><small class="text-muted">Total Penjualan</small><h5 class="mb-0">Rp {{ number_format($jasaSummary['subtotal'], 0, ',', '.') }}</h5></div></div></div>
     </div>
     @include('pages.pos.partials.rekap-barang-jasa-table', ['rekapRows' => $jasaRows, 'emptyMessage' => 'Belum ada penjualan jasa untuk filter ini.'])
+    @php($jasaPaketRows = $paketItemRows->where('jenis', 'JASA'))
+    <div class="card mt-3"><div class="card-header"><strong>Jasa dalam Paket Terjual</strong></div><div class="card-body table-responsive">
+        <table class="table table-sm table-hover align-middle mb-0"><thead class="table-light"><tr><th>Kode</th><th>Nama Jasa</th><th>Satuan</th><th class="text-end">Total Qty dalam Paket</th><th class="text-end">Paket Terjual</th></tr></thead><tbody>
+            @forelse($jasaPaketRows as $item)
+                <tr><td>{{ $item['kode'] }}</td><td>{{ $item['nama'] }}</td><td>{{ $item['satuan'] }}</td><td class="text-end">{{ rtrim(rtrim(number_format($item['total_qty'], 2, ',', '.'), '0'), ',') }}</td><td class="text-end">{{ rtrim(rtrim(number_format($item['jumlah_paket'], 2, ',', '.'), '0'), ',') }}</td></tr>
+            @empty
+                <tr><td colspan="5" class="text-center text-muted">Tidak ada jasa dalam paket terjual.</td></tr>
+            @endforelse
+        </tbody></table>
+    </div></div>
 </section>
 
 <section data-rekap-panel="paket" hidden>

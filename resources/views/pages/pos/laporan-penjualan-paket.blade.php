@@ -198,4 +198,5 @@
         {{ $rows->links() }}
     </div>
 </div>
+
 @endsection
