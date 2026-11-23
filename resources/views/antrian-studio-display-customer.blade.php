@@ -241,7 +241,7 @@
 
         .studio-customer {
             color: var(--rx-text);
-            font-size: clamp(1rem, 1.6vw, 1.7rem);
+            font-size: clamp(1.15rem, 2vw, 2.05rem);
             font-weight: 600;
             line-height: 1.22;
         }
