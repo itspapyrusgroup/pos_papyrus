@@ -142,6 +142,7 @@
     'laporan.kasir.view',
     'laporan.tutup_kasir.view',
     'laporan.performa_karyawan.view',
+    'laporan.durasi_fotografer.view',
     'laporan.pembelian_pesanan.view',
     'laporan.pembelian_penerimaan.view',
     'laporan.pembelian_faktur.view',
