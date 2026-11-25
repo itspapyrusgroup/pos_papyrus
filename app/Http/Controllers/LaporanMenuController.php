@@ -31,6 +31,7 @@ class LaporanMenuController extends Controller
                     ['title' => 'Laporan Kasir', 'route' => 'laporan-kasir', 'permission' => 'laporan.kasir.view', 'icon' => 'bi bi-person-badge', 'desc' => 'Aktivitas kasir per periode.'],
                     ['title' => 'Laporan Kasir Detail', 'route' => 'laporan-kasir-detail', 'permission' => 'laporan.kasir.view', 'icon' => 'bi bi-journal-richtext', 'desc' => 'Detail order kasir per tanggal laporan.'],
                     ['title' => 'Laporan Tutup Kasir', 'route' => 'laporan-tutup-kasir', 'permission' => 'laporan.tutup_kasir.view', 'icon' => 'bi bi-cash-coin', 'desc' => 'Ringkasan buka/tutup shift kasir.'],
+                    ['title' => 'Laporan Durasi Fotografer', 'route' => 'laporan-durasi-fotografer', 'permission' => 'laporan.durasi_fotografer.view', 'icon' => 'bi bi-stopwatch', 'desc' => 'Total durasi foto per fotografer per KO.'],
                     ['title' => 'Laporan KPI Omset', 'route' => 'laporan-kpi.index', 'permission' => 'laporan.kpi.view', 'icon' => 'bi bi-pie-chart', 'desc' => 'Bagi hasil omset CS, Kasir, SPV, dan Fotografer.'],
                 ],
             ],

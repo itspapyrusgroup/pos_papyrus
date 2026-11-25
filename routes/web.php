@@ -14,6 +14,7 @@ use App\Http\Controllers\KonfirmasiController;
 use App\Http\Controllers\KoreksiTransaksiPenjualanController;
 use App\Http\Controllers\KaryawanController;
 use App\Http\Controllers\LaporanKasirController;
+use App\Http\Controllers\LaporanDurasiFotograferController;
 use App\Http\Controllers\LaporanKpiController;
 use App\Http\Controllers\LaporanMenuController;
 use App\Http\Controllers\LaporanPembelianController;
@@ -142,6 +143,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/laporan-kasir', [LaporanKasirController::class, 'index'])->name('laporan-kasir');
         Route::get('/laporan-kasir-detail', [LaporanKasirController::class, 'detail'])->name('laporan-kasir-detail');
         Route::get('/laporan-performa-karyawan', [LaporanPerformaKaryawanController::class, 'index'])->name('laporan-performa-karyawan');
+        Route::get('/laporan-durasi-fotografer', [LaporanDurasiFotograferController::class, 'index'])->name('laporan-durasi-fotografer');
         Route::get('/laporan-kpi', [LaporanKpiController::class, 'index'])->name('laporan-kpi.index');
         Route::get('/laporan-kpi/export', [LaporanKpiController::class, 'export'])->name('laporan-kpi.export');
         Route::get('/laporan-kpi/konfigurasi', [LaporanKpiController::class, 'konfigurasi'])->name('laporan-kpi.konfigurasi');
