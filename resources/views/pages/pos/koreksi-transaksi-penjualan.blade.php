@@ -126,13 +126,23 @@
                 <label class="form-label">No KO</label>
                 <input type="text" name="no_ko" class="form-control" value="{{ request('no_ko') }}" placeholder="Masukkan No KO">
             </div>
-            <div class="col-md-3 d-flex align-items-end gap-2">
+            <div class="col-md-3">
+                <label class="form-label">Cabang Pencarian</label>
+                <select name="cabang_id" class="form-select">
+                    @foreach($cabangTersedia as $cabangOption)
+                        <option value="{{ $cabangOption->id }}" @selected((int) $cabangOption->id === (int) ($cabangFilterId ?? $cabangDefaultId ?? 0))>
+                            {{ $cabangOption->nama }}
+                        </option>
+                    @endforeach
+                </select>
+            </div>
+            <div class="col-md-2 d-flex align-items-end gap-2">
                 <button type="submit" class="btn btn-primary">Ambil Data</button>
                 <a href="{{ route('koreksi-transaksi-penjualan') }}" class="btn btn-outline-secondary">Reset</a>
             </div>
-            <div class="col-md-5 d-flex align-items-end">
+            <div class="col-md-3 d-flex align-items-end">
                 <div class="small text-muted">
-                    Gunakan halaman ini untuk koreksi transaksi secara aman. Ganti paket atau hapus item akan diblok jika item sudah dipakai di tracking/antrian studio.
+                    Pilih cabang tempat KO tercatat. Cabang transaksi dapat dikoreksi di formulir berikutnya.
                 </div>
             </div>
         </form>
@@ -165,6 +175,17 @@
                             <div class="col-md-4">
                                 <label class="form-label">Status Bayar</label>
                                 <input type="text" class="form-control koreksi-readonly" value="{{ $order->status_pembayaran }}" readonly>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Cabang Transaksi</label>
+                                <select name="cabang_id" class="form-select" required>
+                                    @foreach($cabangTersedia as $cabangOption)
+                                        <option value="{{ $cabangOption->id }}" @selected((int) old('cabang_id', $order->cabang_id) === (int) $cabangOption->id)>
+                                            {{ $cabangOption->nama }}
+                                        </option>
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Mengubah cabang memperbarui transaksi, item, dan KO. Riwayat shift/stok serta lokasi booking tetap sesuai pencatatan awal.</div>
                             </div>
                             <div class="col-md-6">
                                 <label class="form-label">Nama Customer</label>

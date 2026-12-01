@@ -32,30 +32,36 @@ class KoreksiTransaksiPenjualanController extends Controller
     {
         $validated = $request->validate([
             'no_ko' => ['nullable', 'string', 'max:30'],
+            'cabang_id' => ['nullable', 'integer', Rule::exists('cabang', 'id')->where('status', true)],
         ]);
 
-        $cabangId = (int) ($this->activeCabangId() ?? 0);
+        $activeCabangId = (int) ($this->activeCabangId() ?? 0);
+        $lookupCabangId = (int) ($validated['cabang_id'] ?? $activeCabangId);
+        if ($lookupCabangId > 0) {
+            $this->ensureCabangAccessible($lookupCabangId);
+        }
         $order = null;
 
         if (!empty($validated['no_ko'])) {
-            $order = $this->findOrderByKo($validated['no_ko'], $cabangId);
+            $order = $this->findOrderByKo($validated['no_ko'], $lookupCabangId);
         }
         $booking = $order
             ? BookingStudio::query()->where('pesanan_penjualan_id', $order->id)->latest('id')->first()
             : null;
 
         return view('pages.pos.koreksi-transaksi-penjualan', [
-            'activeCabang' => $cabangId > 0 ? Cabang::query()->find($cabangId) : null,
+            'activeCabang' => $activeCabangId > 0 ? Cabang::query()->find($activeCabangId) : null,
             'cabangTersedia' => $this->accessibleCabangQuery()->get(['id', 'nama']),
-            'cabangDefaultId' => $cabangId,
+            'cabangDefaultId' => $activeCabangId,
+            'cabangFilterId' => $lookupCabangId,
             'order' => $order,
             'booking' => $booking,
             'paketOptions' => Paket::query()
                 ->where('status', true)
                 ->orderBy('nama')
                 ->get(['id', 'kode', 'nama', 'harga_default']),
-            'metodePembayaranOptions' => $this->paymentMethodsForCabang($cabangId),
-            'userOptions' => $this->activeUsersForCabang($cabangId),
+            'metodePembayaranOptions' => $this->paymentMethodsForCabang($lookupCabangId),
+            'userOptions' => $this->activeUsersForCabang($lookupCabangId),
         ]);
     }
 
@@ -73,6 +79,7 @@ class KoreksiTransaksiPenjualanController extends Controller
             'spv_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'kasir_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'fotografer_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'cabang_id' => ['required', 'integer', Rule::exists('cabang', 'id')->where('status', true)],
             'alasan_koreksi' => ['required', 'string', 'min:5'],
             'booking_date' => ['nullable', 'date'],
             'booking_time' => ['nullable', 'date_format:H:i'],
@@ -97,6 +104,8 @@ class KoreksiTransaksiPenjualanController extends Controller
             'new_payments.*.tipe' => ['required', 'in:DP,FINAL,ADDON'],
             'new_payments.*.nominal' => ['required', 'numeric', 'gt:0'],
         ]);
+
+        $this->ensureCabangAccessible((int) $data['cabang_id']);
 
         DB::transaction(function () use ($data, $pesananPenjualan) {
             $editedAt = now();
@@ -130,12 +139,18 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ]);
             }
 
-            $allowedUserIds = $this->activeUsersForCabang((int) $order->cabang_id)->pluck('id')->map(fn ($id) => (int) $id)->all();
+            $originalCabangId = (int) $order->cabang_id;
+            $targetCabangId = (int) $data['cabang_id'];
+            $branchChanged = $targetCabangId !== $originalCabangId;
+
+            $allowedUserIds = $this->activeUsersForCabang($targetCabangId)->pluck('id')->map(fn ($id) => (int) $id)->all();
             foreach (['cs1_user_id', 'cs2_user_id', 'spv_user_id', 'kasir_user_id', 'fotografer_user_id'] as $field) {
                 $userId = (int) ($data[$field] ?? 0);
-                if ($userId > 0 && !in_array($userId, $allowedUserIds, true)) {
+                $existingUserId = (int) ($order->{$field} ?? 0);
+                if ($userId > 0 && !in_array($userId, $allowedUserIds, true)
+                    && (!$branchChanged || $userId !== $existingUserId)) {
                     throw ValidationException::withMessages([
-                        $field => ['User yang dipilih tidak aktif di cabang transaksi ini.'],
+                        $field => ['User yang dipilih tidak aktif di cabang transaksi tujuan.'],
                     ]);
                 }
             }
@@ -164,7 +179,7 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ]);
             }
 
-            $allowedMethodIds = $this->paymentMethodsForCabang((int) $order->cabang_id)
+            $allowedMethodIds = $this->paymentMethodsForCabang($targetCabangId)
                 ->pluck('id')
                 ->map(fn ($id) => (int) $id)
                 ->all();
@@ -183,6 +198,9 @@ class KoreksiTransaksiPenjualanController extends Controller
             if ($booking) {
                 $beforeSnapshot['booking'] = ['tanggal_booking' => $booking->tanggal_booking?->format('Y-m-d H:i:s')];
             }
+
+            // Use the corrected branch for newly added package lines and their stock reservation.
+            $order->cabang_id = $targetCabangId;
 
             $removeItemIds = [];
             foreach ($activeItems as $item) {
@@ -309,7 +327,9 @@ class KoreksiTransaksiPenjualanController extends Controller
                 $metodeId = (int) ($row['metode_pembayaran_id'] ?? 0);
                 $nominal = round((float) ($row['nominal'] ?? 0), 2);
 
-                if (!in_array($metodeId, $allowedMethodIds, true)) {
+                $methodUnchangedFromOriginalBranch = $branchChanged
+                    && $metodeId === (int) $payment->metode_pembayaran_id;
+                if (!in_array($metodeId, $allowedMethodIds, true) && !$methodUnchangedFromOriginalBranch) {
                     throw ValidationException::withMessages([
                         'payments' => ['Ada metode pembayaran yang tidak aktif untuk cabang transaksi ini.'],
                     ]);
@@ -362,12 +382,22 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'spv_user_id' => $data['spv_user_id'] ?? null,
                 'kasir_user_id' => $data['kasir_user_id'] ?? null,
                 'fotografer_user_id' => $data['fotografer_user_id'] ?? null,
+                'cabang_id' => $targetCabangId,
                 'total' => $activeItemTotal,
                 'paid_total' => $paidTotal,
                 'balance' => max($activeItemTotal - $paidTotal, 0),
                 'status_pembayaran' => $this->resolvePaymentStatus($activeItemTotal, $paidTotal),
                 'updated_at' => $editedAt,
             ]);
+
+            if ($branchChanged) {
+                PesananPenjualanItem::query()
+                    ->where('pesanan_penjualan_id', (int) $order->id)
+                    ->update(['cabang_id' => $targetCabangId, 'updated_at' => $editedAt]);
+                KantongOrder::query()
+                    ->where('pesanan_penjualan_id', (int) $order->id)
+                    ->update(['cabang_id' => $targetCabangId, 'updated_at' => $editedAt]);
+            }
 
             if ($booking) {
                 $booking->update([
@@ -407,7 +437,7 @@ class KoreksiTransaksiPenjualanController extends Controller
             ?? KantongOrder::query()->where('pesanan_penjualan_id', $pesananPenjualan->id)->value('nomor_ko');
 
         return redirect()
-            ->route('koreksi-transaksi-penjualan', ['no_ko' => $noKo])
+            ->route('koreksi-transaksi-penjualan', ['no_ko' => $noKo, 'cabang_id' => (int) $data['cabang_id']])
             ->with('success', 'Koreksi transaksi berhasil disimpan.');
     }
 
@@ -652,6 +682,7 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'id' => (int) $order->id,
                 'nomor_so' => (string) $order->nomor_so,
                 'nomor_ko' => (string) ($order->kantongOrder?->nomor_ko ?? '-'),
+                'cabang_id' => (int) $order->cabang_id,
                 'customer_name' => (string) ($order->customer_name ?? ''),
                 'customer_phone' => (string) ($order->customer_phone ?? ''),
                 'customer_address' => (string) ($order->customer_address ?? ''),
