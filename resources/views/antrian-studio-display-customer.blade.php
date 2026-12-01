@@ -149,9 +149,11 @@
         }
 
         .hero-name {
-            font-size: clamp(1.3rem, 3.1vw, 2.8rem);
+            font-size: clamp(2.2rem, 6vw, 5.8rem);
             font-weight: 700;
-            margin: 0 0 0.3rem;
+            line-height: 1.1;
+            overflow-wrap: anywhere;
+            margin: 0 0 0.45rem;
         }
 
         .hero-studio {

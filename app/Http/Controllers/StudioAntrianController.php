@@ -57,8 +57,9 @@ class StudioAntrianController extends Controller
             ->with([
                 'studio:id,nama',
                 'bookingStudio:id,pesanan_penjualan_id,tanggal_booking',
-                'bookingStudio.pesananPenjualan:id,pelanggan_id,customer_name',
+                'bookingStudio.pesananPenjualan:id,pelanggan_id,customer_name,fotografer_user_id',
                 'bookingStudio.pesananPenjualan.pelanggan:id,nama',
+                'bookingStudio.pesananPenjualan.fotografer:id,name',
                 'bookingStudio.pesananPenjualan.kantongOrder:id,pesanan_penjualan_id,nomor_ko',
             ])
             ->where('cabang_id', $cabangId)
@@ -673,8 +674,9 @@ class StudioAntrianController extends Controller
                 'studio:id,nama',
                 'photographer:id,name',
                 'bookingStudio:id,pesanan_penjualan_id,tanggal_booking',
-                'bookingStudio.pesananPenjualan:id,pelanggan_id,customer_name',
+                'bookingStudio.pesananPenjualan:id,pelanggan_id,customer_name,fotografer_user_id',
                 'bookingStudio.pesananPenjualan.pelanggan:id,nama',
+                'bookingStudio.pesananPenjualan.fotografer:id,name',
                 'bookingStudio.pesananPenjualan.kantongOrder:id,pesanan_penjualan_id,nomor_ko',
                 'bookingStudio.pesananPenjualan.items:id,pesanan_penjualan_id,produk_id,paket_id,qty',
                 'bookingStudio.pesananPenjualan.items.paket:id,nama,kode',
@@ -740,7 +742,7 @@ class StudioAntrianController extends Controller
                     'duration_seconds' => $item->start_at
                         ? (int) ($item->end_at ? $item->start_at->diffInSeconds($item->end_at) : $item->start_at->diffInSeconds(now()))
                         : 0,
-                    'photographer_name' => $item->photographer?->name,
+                    'photographer_name' => $item->photographer?->name ?: ($order?->fotografer?->name ?? '-'),
                     'color' => $color,
                     'is_ready' => (bool) $item->is_ready,
                     'task_summary' => $taskSummary,

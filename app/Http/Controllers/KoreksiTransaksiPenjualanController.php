@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AntrianStudioTugas;
 use App\Models\BookingStudio;
 use App\Models\Cabang;
+use App\Models\KartuStok;
 use App\Models\KantongOrder;
 use App\Models\KoTrackingItemCheck;
 use App\Models\MetodePembayaran;
@@ -15,6 +16,7 @@ use App\Models\PenjualanPaymentMethodLog;
 use App\Models\PenjualanVoidLog;
 use App\Models\PesananPenjualan;
 use App\Models\PesananPenjualanItem;
+use App\Models\StokCabang;
 use App\Models\User;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -80,11 +82,20 @@ class KoreksiTransaksiPenjualanController extends Controller
             'items.*.harga' => ['required', 'numeric', 'min:0'],
             'items.*.diskon' => ['nullable', 'numeric', 'min:0'],
             'items.*.delete' => ['nullable', 'boolean'],
+            'new_items' => ['nullable', 'array'],
+            'new_items.*.paket_id' => ['required', 'integer', Rule::exists('paket', 'id')->where('status', true)],
+            'new_items.*.qty' => ['required', 'numeric', 'gt:0'],
+            'new_items.*.harga' => ['required', 'numeric', 'min:0'],
+            'new_items.*.diskon' => ['nullable', 'numeric', 'min:0'],
             'payments' => ['nullable', 'array'],
             'payments.*.id' => ['required', 'integer', 'exists:pembayaran_penjualan,id'],
             'payments.*.metode_pembayaran_id' => ['required', 'integer', 'exists:metode_pembayaran,id'],
             'payments.*.nominal' => ['required', 'numeric', 'min:0'],
             'payments.*.delete' => ['nullable', 'boolean'],
+            'new_payments' => ['nullable', 'array'],
+            'new_payments.*.metode_pembayaran_id' => ['required', 'integer', 'exists:metode_pembayaran,id'],
+            'new_payments.*.tipe' => ['required', 'in:DP,FINAL,ADDON'],
+            'new_payments.*.nominal' => ['required', 'numeric', 'gt:0'],
         ]);
 
         DB::transaction(function () use ($data, $pesananPenjualan) {
@@ -197,7 +208,7 @@ class KoreksiTransaksiPenjualanController extends Controller
 
                 $packageChanged = $isPackageItem && !$isDelete && $newPaketId !== (int) $item->paket_id;
                 if ($isDelete || $packageChanged) {
-                    $this->assertItemWorkflowEditable($item);
+                    $this->syncPendingStudioTasks($item, $isDelete ? null : $newPaketId, $packageChanged);
                 }
 
                 if ($isDelete) {
@@ -219,10 +230,40 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ]);
             }
 
-            if (count($removeItemIds) >= $activeItems->count()) {
+            $newItems = collect($data['new_items'] ?? [])->values();
+            if (($activeItems->count() - count($removeItemIds) + $newItems->count()) < 1) {
                 throw ValidationException::withMessages([
                     'items' => ['Minimal harus ada satu item aktif tersisa di transaksi.'],
                 ]);
+            }
+
+            foreach ($newItems as $newItem) {
+                $qty = (float) $newItem['qty'];
+                $harga = round((float) $newItem['harga'], 2);
+                $diskon = round((float) ($newItem['diskon'] ?? 0), 2);
+                if ($diskon > $qty * $harga) {
+                    throw ValidationException::withMessages([
+                        'new_items' => ['Diskon paket baru tidak boleh melebihi total harga paket.'],
+                    ]);
+                }
+
+                $paket = Paket::query()->findOrFail((int) $newItem['paket_id']);
+                PesananPenjualanItem::query()->create([
+                    'pesanan_penjualan_id' => (int) $order->id,
+                    'cabang_id' => (int) $order->cabang_id,
+                    'paket_id' => (int) $paket->id,
+                    'produk_id' => null,
+                    'shift_kasir_id' => $order->shift_kasir_id,
+                    'kasir_user_id' => $order->kasir_user_id,
+                    'qty' => $qty,
+                    'harga' => $harga,
+                    'diskon' => $diskon,
+                    'subtotal' => max(round(($qty * $harga) - $diskon, 2), 0),
+                    'created_at' => $editedAt,
+                    'updated_at' => $editedAt,
+                ]);
+
+                $this->applyStockForAddedPackage($paket, $qty, $order, $editedAt);
             }
 
             $removeLog = null;
@@ -277,6 +318,27 @@ class KoreksiTransaksiPenjualanController extends Controller
                 $payment->update([
                     'metode_pembayaran_id' => $metodeId,
                     'nominal' => $nominal,
+                    'updated_at' => $editedAt,
+                ]);
+            }
+
+            foreach (($data['new_payments'] ?? []) as $newPayment) {
+                $metodeId = (int) $newPayment['metode_pembayaran_id'];
+                if (!in_array($metodeId, $allowedMethodIds, true)) {
+                    throw ValidationException::withMessages([
+                        'new_payments' => ['Metode pembayaran baru tidak aktif untuk cabang transaksi ini.'],
+                    ]);
+                }
+
+                PembayaranPenjualan::query()->create([
+                    'pesanan_penjualan_id' => (int) $order->id,
+                    'metode_pembayaran_id' => $metodeId,
+                    'shift_kasir_id' => $order->shift_kasir_id,
+                    'kasir_user_id' => $order->kasir_user_id,
+                    'nominal' => round((float) $newPayment['nominal'], 2),
+                    'tipe' => $newPayment['tipe'],
+                    'tanggal_bayar' => $editedAt,
+                    'created_at' => $editedAt,
                     'updated_at' => $editedAt,
                 ]);
             }
@@ -358,7 +420,7 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'pesananPenjualan.cs2:id,name',
                 'pesananPenjualan.spv:id,name',
                 'pesananPenjualan.fotografer:id,name',
-                'pesananPenjualan.items.paket:id,nama,harga_default',
+                'pesananPenjualan.items.paket:id,kode,nama,harga_default',
                 'pesananPenjualan.items.produk:id,nama',
                 'pesananPenjualan.pembayaran.metodePembayaran:id,nama',
                 'pesananPenjualan.editLogs.editedBy:id,name',
@@ -425,12 +487,133 @@ class KoreksiTransaksiPenjualanController extends Controller
         return 'DRAFT';
     }
 
-    private function assertItemWorkflowEditable(PesananPenjualanItem $item): void
+    private function applyStockForAddedPackage(Paket $paket, float $qtyPaket, PesananPenjualan $order, $transactionAt): void
     {
-        if (($this->itemWorkflowUsageMap([(int) $item->id])[(int) $item->id] ?? false) === true) {
-            throw ValidationException::withMessages([
-                'items' => ['Ada item yang sudah dipakai di tracking/antrian studio. Paket item tersebut tidak boleh diganti atau dihapus.'],
+        $paket->loadMissing('items.produk');
+        $isOnOrder = in_array((string) $order->status_pembayaran, ['DRAFT', 'PARTIALLY_PAID'], true);
+        $allowMinusStock = (bool) Cabang::query()
+            ->whereKey((int) $order->cabang_id)
+            ->value('allow_minus_stock');
+
+        foreach ($paket->items as $paketItem) {
+            $produk = $paketItem->produk;
+            if (!$produk || !$produk->track_stok) {
+                continue;
+            }
+
+            $qtyKeluar = (float) $paketItem->qty * $qtyPaket;
+            $stok = StokCabang::query()->firstOrCreate(
+                ['produk_id' => (int) $produk->id, 'cabang_id' => (int) $order->cabang_id],
+                ['qty' => 0, 'qty_on_order' => 0]
+            );
+
+            if ($isOnOrder) {
+                $tersedia = (float) $stok->qty - (float) $stok->qty_on_order;
+                if (!$allowMinusStock && ($tersedia - $qtyKeluar) < 0) {
+                    throw ValidationException::withMessages([
+                        'new_items' => ['Stok tersedia tidak mencukupi untuk salah satu produk dalam paket baru.'],
+                    ]);
+                }
+                $stok->update(['qty_on_order' => (float) $stok->qty_on_order + $qtyKeluar]);
+                $saldoAkhir = (float) $stok->qty;
+            } else {
+                $saldoAkhir = (float) $stok->qty - $qtyKeluar;
+                if (!$allowMinusStock && $saldoAkhir < 0) {
+                    throw ValidationException::withMessages([
+                        'new_items' => ['Stok tidak mencukupi untuk salah satu produk dalam paket baru.'],
+                    ]);
+                }
+                $stok->update(['qty' => $saldoAkhir]);
+            }
+
+            KartuStok::query()->create([
+                'produk_id' => (int) $produk->id,
+                'cabang_id' => (int) $order->cabang_id,
+                'tipe_mutasi' => 'PENJUALAN',
+                'referensi_tipe' => 'pesanan_penjualan',
+                'referensi_id' => (int) $order->id,
+                'qty_masuk' => 0,
+                'qty_keluar' => $isOnOrder ? 0 : $qtyKeluar,
+                'saldo_akhir' => $saldoAkhir,
+                'catatan' => $isOnOrder
+                    ? 'Reservasi stok On-Order dari koreksi transaksi'
+                    : 'Potong stok dari koreksi transaksi',
+                'tanggal_mutasi' => $transactionAt,
+                'created_at' => $transactionAt,
+                'updated_at' => $transactionAt,
             ]);
+        }
+    }
+
+    /**
+     * Refresh tasks in waiting studio queues and retain tasks from sessions
+     * that have already started as workflow history.
+     */
+    private function syncPendingStudioTasks(PesananPenjualanItem $item, ?int $paketId, bool $resetTracking = false): void
+    {
+        $pendingTasks = AntrianStudioTugas::query()
+            ->where('pesanan_penjualan_item_id', (int) $item->id)
+            ->whereHas('antrianStudio', function ($queue) {
+                $queue->whereNull('start_at')
+                    ->whereNull('end_at')
+                    ->whereNotIn('status', ['IN_STUDIO', 'DONE']);
+            });
+
+        $queueIds = (clone $pendingTasks)
+            ->pluck('antrian_studio_id')
+            ->unique()
+            ->values();
+
+        $pendingTasks->delete();
+
+        // A package replacement changes its tracking requirements. Reset all
+        // old checks so the new package must be checked from the beginning.
+        $trackingChecks = KoTrackingItemCheck::query()
+            ->where('pesanan_penjualan_item_id', (int) $item->id);
+        if (!$resetTracking) {
+            $trackingChecks->where('is_checked', false);
+        }
+        $trackingChecks->delete();
+
+        if (!$paketId || $queueIds->isEmpty()) {
+            return;
+        }
+
+        $paket = Paket::query()
+            ->with(['items.produk.kategoriProduk'])
+            ->find($paketId);
+        if (!$paket) {
+            return;
+        }
+
+        $jasaItems = collect($paket->items)->filter(function ($paketItem) {
+            return strtoupper((string) ($paketItem->produk?->kategoriProduk?->tipe ?? '')) === 'JASA';
+        });
+
+        foreach ($queueIds as $queueId) {
+            if ($jasaItems->isEmpty()) {
+                AntrianStudioTugas::query()->create([
+                    'antrian_studio_id' => (int) $queueId,
+                    'pesanan_penjualan_item_id' => (int) $item->id,
+                    'produk_id' => null,
+                    'nama_tugas' => 'Sesi Foto Paket ' . ($paket->nama ?? '-'),
+                    'qty' => (float) $item->qty,
+                    'is_selesai' => false,
+                ]);
+                continue;
+            }
+
+            foreach ($jasaItems as $paketItem) {
+                $namaProduk = $paketItem->produk?->nama ?? 'Jasa';
+                AntrianStudioTugas::query()->create([
+                    'antrian_studio_id' => (int) $queueId,
+                    'pesanan_penjualan_item_id' => (int) $item->id,
+                    'produk_id' => $paketItem->produk_id,
+                    'nama_tugas' => $namaProduk . ' - Paket ' . ($paket->nama ?? '-'),
+                    'qty' => (float) $paketItem->qty * (float) $item->qty,
+                    'is_selesai' => false,
+                ]);
+            }
         }
     }
 
@@ -446,18 +629,17 @@ class KoreksiTransaksiPenjualanController extends Controller
             return [];
         }
 
+        // Unchecked rows are retained by the tracker as state, so their mere
+        // existence must not keep an item locked for correction.
         $trackingIds = KoTrackingItemCheck::query()
             ->whereIn('pesanan_penjualan_item_id', $itemIds->all())
+            ->where('is_checked', true)
             ->pluck('pesanan_penjualan_item_id')
             ->map(fn ($id) => (int) $id);
 
-        $queueIds = AntrianStudioTugas::query()
-            ->whereIn('pesanan_penjualan_item_id', $itemIds->all())
-            ->pluck('pesanan_penjualan_item_id')
-            ->map(fn ($id) => (int) $id);
-
+        // Studio queue tasks are kept as workflow history. Their existence or
+        // completion does not prevent a correction to the transaction item.
         return $trackingIds
-            ->concat($queueIds)
             ->unique()
             ->mapWithKeys(fn ($id) => [$id => true])
             ->all();

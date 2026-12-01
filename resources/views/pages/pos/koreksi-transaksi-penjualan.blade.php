@@ -22,6 +22,45 @@
     .koreksi-row-deleted {
         background: #fff3cd;
     }
+
+    .package-picker {
+        position: relative;
+    }
+
+    .package-id-select {
+        display: none;
+    }
+
+    .package-search-results {
+        position: absolute;
+        inset: auto 0 calc(100% + 2px);
+        z-index: 1050;
+        max-height: 240px;
+        overflow-y: auto;
+        background: var(--bs-body-bg, #fff);
+        border: 1px solid var(--bs-border-color, #dee2e6);
+        border-radius: .375rem;
+        box-shadow: 0 .25rem .5rem rgba(0, 0, 0, .12);
+    }
+
+    .package-search-option {
+        display: block;
+        width: 100%;
+        padding: .5rem .75rem;
+        border: 0;
+        background: transparent;
+        text-align: left;
+    }
+
+    .package-search-option:hover,
+    .package-search-option:focus {
+        background: var(--bs-primary-bg-subtle, #cfe2ff);
+    }
+
+    .package-search-empty {
+        padding: .5rem .75rem;
+        color: var(--bs-secondary-color, #6c757d);
+    }
 </style>
 @endpush
 
@@ -29,6 +68,9 @@
 @php
     $user = auth()->user();
     $canUpdate = $user?->hasPermission('pos.koreksi_transaksi.update') ?? false;
+    $fixedPaymentNet = (float) ($order?->pembayaran
+        ->filter(fn ($payment) => (string) $payment->tipe === 'VOID' || (float) $payment->nominal < 0)
+        ->sum('nominal') ?? 0);
 @endphp
 <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
     <div class="breadcrumb-title pe-3">POS</div>
@@ -212,7 +254,12 @@
                 </div>
 
                 <div class="card mb-3">
-                    <div class="card-header"><strong>Item Transaksi</strong></div>
+                    <div class="card-header d-flex justify-content-between align-items-center">
+                        <strong>Item Transaksi</strong>
+                        @if($canUpdate)
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="addNewPackage">Tambah Paket</button>
+                        @endif
+                    </div>
                     <div class="card-body table-responsive">
                         <table class="table table-bordered align-middle">
                             <thead>
@@ -234,37 +281,34 @@
                                         $deleteValue = (bool) ($itemOld['delete'] ?? false);
                                         $hargaValue = $itemOld['harga'] ?? $item->harga;
                                         $diskonValue = $itemOld['diskon'] ?? $item->diskon;
+                                        $selectedPaketId = (int) ($itemOld['paket_id'] ?? $item->paket_id);
+                                        $selectedPaket = $paketOptions->firstWhere('id', $selectedPaketId) ?? $item->paket;
                                     @endphp
                                     <tr class="{{ $isLocked ? 'koreksi-item-locked' : '' }}">
                                         <td style="min-width: 260px;">
                                             <input type="hidden" name="items[{{ $index }}][id]" value="{{ $item->id }}">
                                             @if($isPackage)
-                                                @if($isLocked || !$canUpdate)
-                                                    <input type="hidden" name="items[{{ $index }}][paket_id]" value="{{ $itemOld['paket_id'] ?? $item->paket_id }}">
+                                                @if(!$canUpdate)
+                                                    <input type="hidden" name="items[{{ $index }}][paket_id]" value="{{ $selectedPaketId }}">
                                                 @endif
-                                                <select
-                                                    name="items[{{ $index }}][paket_id]"
-                                                    class="form-select item-paket-select2"
-                                                    data-default-price="{{ (float) ($item->paket?->harga_default ?? $item->harga) }}"
-                                                    @disabled($isLocked || !$canUpdate)
-                                                >
-                                                    @foreach($paketOptions as $paket)
-                                                        <option
-                                                            value="{{ $paket->id }}"
-                                                            data-price="{{ (float) $paket->harga_default }}"
-                                                            @selected((string) ($itemOld['paket_id'] ?? $item->paket_id) === (string) $paket->id)
-                                                        >
-                                                            {{ $paket->nama }} ({{ $paket->kode }})
-                                                        </option>
-                                                    @endforeach
-                                                </select>
+                                                <div class="package-picker">
+                                                    <input type="text" class="form-control package-search-input" value="{{ $selectedPaket ? $selectedPaket->nama . ' (' . $selectedPaket->kode . ')' : '' }}" placeholder="Ketik nama atau kode paket..." autocomplete="off" @disabled(!$canUpdate) @required($canUpdate)>
+                                                    <div class="package-search-results" hidden></div>
+                                                    <select name="items[{{ $index }}][paket_id]" class="package-id-select" tabindex="-1" aria-hidden="true" @disabled(!$canUpdate)>
+                                                        @foreach($paketOptions as $paket)
+                                                            <option value="{{ $paket->id }}" data-price="{{ (float) $paket->harga_default }}" @selected($selectedPaketId === (int) $paket->id)>
+                                                                {{ $paket->nama }} ({{ $paket->kode }})
+                                                            </option>
+                                                        @endforeach
+                                                    </select>
+                                                </div>
                                             @else
                                                 <input type="text" class="form-control koreksi-readonly" value="{{ $item->produk?->nama ?? '-' }}" readonly>
                                             @endif
                                             <div class="small text-muted mt-1">
                                                 {{ $isPackage ? 'PAKET' : 'PRODUK' }}
                                                 @if($isLocked)
-                                                    | Item ini sudah dipakai di tracking/antrian, jadi paket tidak bisa diganti atau dihapus.
+                                                    | Jika paket diganti, checklist tracking akan direset dan harus diperiksa ulang.
                                                 @endif
                                             </div>
                                         </td>
@@ -282,10 +326,33 @@
                                         </td>
                                         <td style="width: 100px;" class="text-center">
                                             <input type="hidden" name="items[{{ $index }}][delete]" value="0">
-                                            <input type="checkbox" name="items[{{ $index }}][delete]" value="1" class="form-check-input item-delete" @checked($deleteValue) @disabled($isLocked || !$canUpdate)>
+                                            <input type="checkbox" name="items[{{ $index }}][delete]" value="1" class="form-check-input item-delete" @checked($deleteValue) @disabled(!$canUpdate)>
                                         </td>
                                     </tr>
                                 @endforeach
+                                <template id="newPackageRowTemplate">
+                                    <tr class="new-package-row">
+                                        <td style="min-width: 260px;">
+                                            <div class="package-picker">
+                                                <input type="text" class="form-control package-search-input" placeholder="Ketik nama atau kode paket..." autocomplete="off" required>
+                                                <div class="package-search-results" hidden></div>
+                                                <select name="new_items[__INDEX__][paket_id]" class="package-id-select" tabindex="-1" aria-hidden="true">
+                                                    <option value="">-- Pilih Paket --</option>
+                                                    @foreach($paketOptions as $paket)
+                                                        <option value="{{ $paket->id }}" data-price="{{ (float) $paket->harga_default }}">
+                                                            {{ $paket->nama }} ({{ $paket->kode }})
+                                                        </option>
+                                                    @endforeach
+                                                </select>
+                                            </div>
+                                        </td>
+                                        <td style="width: 110px;"><input type="number" name="new_items[__INDEX__][qty]" class="form-control text-end item-qty" min="0.01" step="0.01" value="1" required></td>
+                                        <td style="width: 170px;"><input type="number" name="new_items[__INDEX__][harga]" class="form-control text-end item-harga" min="0" step="0.01" value="0" required></td>
+                                        <td style="width: 170px;"><input type="number" name="new_items[__INDEX__][diskon]" class="form-control text-end item-diskon" min="0" step="0.01" value="0" required></td>
+                                        <td style="width: 170px;"><input type="text" class="form-control koreksi-readonly text-end item-subtotal" value="Rp 0" readonly></td>
+                                        <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-new-row">Hapus</button></td>
+                                    </tr>
+                                </template>
                             </tbody>
                         </table>
                     </div>
@@ -329,8 +396,34 @@
                                         </td>
                                     </tr>
                                 @endforeach
+                                <template id="newPaymentRowTemplate">
+                                    <tr class="new-payment-row">
+                                        <td>{{ now()->format('d-m-Y H:i') }}</td>
+                                        <td>
+                                            <select name="new_payments[__INDEX__][tipe]" class="form-select" required>
+                                                <option value="DP">DP</option>
+                                                <option value="FINAL">FINAL</option>
+                                                <option value="ADDON">ADDON</option>
+                                            </select>
+                                        </td>
+                                        <td style="min-width: 220px;">
+                                            <select name="new_payments[__INDEX__][metode_pembayaran_id]" class="form-select" required>
+                                                <option value="">-- Pilih Metode --</option>
+                                                @foreach($metodePembayaranOptions as $metode)
+                                                    <option value="{{ $metode->id }}">{{ $metode->nama }}</option>
+                                                @endforeach
+                                            </select>
+                                        </td>
+                                        <td><input type="number" name="new_payments[__INDEX__][nominal]" class="form-control text-end payment-nominal" min="0.01" step="0.01" value="0" required></td>
+                                        <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-new-row">Hapus</button></td>
+                                    </tr>
+                                </template>
                             </tbody>
                         </table>
+
+                        @if($canUpdate)
+                            <button type="button" class="btn btn-sm btn-outline-primary" id="addNewPayment">Tambah Pembayaran</button>
+                        @endif
 
                         @if($order->pembayaran->contains(fn ($payment) => (string) $payment->tipe === 'VOID' || (float) $payment->nominal < 0))
                             <div class="alert alert-light border mb-0">
@@ -350,7 +443,7 @@
             </div>
 
             <div class="col-xl-4">
-                <div class="koreksi-summary-card mb-3">
+                <div class="koreksi-summary-card mb-3" id="koreksiSummaryCard" data-fixed-paid-total="{{ $fixedPaymentNet }}">
                     <div class="d-flex justify-content-between mb-2">
                         <span>Total Item Aktif</span>
                         <strong id="summary_total_item">Rp 0</strong>
@@ -358,6 +451,10 @@
                     <div class="d-flex justify-content-between mb-2">
                         <span>Total Pembayaran Bersih</span>
                         <strong id="summary_paid_total">Rp 0</strong>
+                    </div>
+                    <div class="d-flex justify-content-between mb-2 text-danger" id="summary_cashback_row" style="display: none;">
+                        <span>Cashback</span>
+                        <strong id="summary_cashback">Rp 0</strong>
                     </div>
                     <div class="d-flex justify-content-between">
                         <span>Sisa Tagihan</span>
@@ -411,6 +508,23 @@
         if (!form) return;
 
         const currency = new Intl.NumberFormat('id-ID');
+        let newPackageIndex = 0;
+        let newPaymentIndex = 0;
+
+        document.getElementById('addNewPackage')?.addEventListener('click', function () {
+            const template = document.getElementById('newPackageRowTemplate');
+            const rowHtml = template.innerHTML.replace(/__INDEX__/g, String(newPackageIndex++));
+            template.parentElement.insertAdjacentHTML('beforeend', rowHtml);
+            initPackagePickers(template.parentElement);
+            recalcSummary();
+        });
+
+        document.getElementById('addNewPayment')?.addEventListener('click', function () {
+            const template = document.getElementById('newPaymentRowTemplate');
+            const rowHtml = template.innerHTML.replace(/__INDEX__/g, String(newPaymentIndex++));
+            template.parentElement.insertAdjacentHTML('beforeend', rowHtml);
+            recalcSummary();
+        });
 
         function toNumber(value) {
             const parsed = parseFloat(String(value || '').replace(',', '.'));
@@ -421,30 +535,77 @@
             return 'Rp ' + currency.format(Math.round(value || 0));
         }
 
-        // Initialize Select2 for paket dropdowns
-        if (typeof $.fn.select2 !== 'undefined') {
-            $('.item-paket-select2').select2({
-                theme: 'bootstrap-5',
-                width: '100%',
-                placeholder: '-- Pilih Paket --',
-                allowClear: false,
-                language: {
-                    noResults: function () {
-                        return 'Paket tidak ditemukan';
+        function initPackagePickers(root) {
+            root.querySelectorAll('.package-picker:not([data-picker-ready])').forEach(function (picker) {
+                picker.dataset.pickerReady = '1';
+                const input = picker.querySelector('.package-search-input');
+                const select = picker.querySelector('.package-id-select');
+                const results = picker.querySelector('.package-search-results');
+                if (!input || !select || !results) return;
+
+                function renderResults() {
+                    const query = input.value.trim().toLocaleLowerCase();
+                    const options = Array.from(select.options).filter(function (option) {
+                        return option.value && option.textContent.toLocaleLowerCase().includes(query);
+                    });
+
+                    results.replaceChildren();
+                    if (options.length === 0) {
+                        const empty = document.createElement('div');
+                        empty.className = 'package-search-empty';
+                        empty.textContent = 'Paket tidak ditemukan';
+                        results.appendChild(empty);
+                    } else {
+                        options.forEach(function (option) {
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'package-search-option';
+                            button.textContent = option.textContent.trim();
+                            button.addEventListener('mousedown', function (event) {
+                                event.preventDefault();
+                            });
+                            button.addEventListener('click', function () {
+                                select.value = option.value;
+                                input.value = option.textContent.trim();
+                                const priceInput = picker.closest('tr')?.querySelector('.item-harga');
+                                if (priceInput && !priceInput.disabled) {
+                                    priceInput.value = (parseFloat(option.dataset.price || '0') || 0).toFixed(2);
+                                }
+                                results.hidden = true;
+                                recalcSummary();
+                            });
+                            results.appendChild(button);
+                        });
                     }
+
+                    results.hidden = false;
                 }
-            }).on('select2:select', function (e) {
-                const selected = e.params.data.element;
-                const price = $(selected).data('price') || 0;
-                const row = $(this).closest('tr');
-                const hargaInput = row.find('.item-harga');
-                if (hargaInput.length && !hargaInput.prop('disabled')) {
-                    hargaInput.val(price.toFixed(2));
-                    recalcRow(row);
-                    recalcSummary();
-                }
+
+                input.addEventListener('focus', renderResults);
+                input.addEventListener('input', function () {
+                    const selected = select.selectedOptions[0];
+                    if (!selected || selected.textContent.trim() !== input.value.trim()) {
+                        select.value = '';
+                    }
+                    renderResults();
+                });
+                input.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' && !results.hidden) {
+                        event.preventDefault();
+                        results.querySelector('.package-search-option')?.click();
+                    } else if (event.key === 'Escape') {
+                        results.hidden = true;
+                    }
+                });
+                input.addEventListener('blur', function () {
+                    window.setTimeout(function () {
+                        results.hidden = true;
+                    }, 120);
+                });
             });
         }
+
+        initPackagePickers(form);
 
         function recalcRow(row) {
             const qty = toNumber(row.querySelector('.item-qty')?.value);
@@ -470,7 +631,8 @@
 
         function recalcSummary() {
             let totalItem = 0;
-            let paidTotal = 0;
+            const summaryCard = document.getElementById('koreksiSummaryCard');
+            let paidTotal = toNumber(summaryCard?.dataset.fixedPaidTotal);
 
             form.querySelectorAll('tbody tr').forEach(function (row) {
                 if (row.querySelector('.item-subtotal')) {
@@ -489,17 +651,22 @@
             });
 
             const balance = Math.max(totalItem - paidTotal, 0);
+            const cashback = Math.max(paidTotal - totalItem, 0);
             const totalItemEl = document.getElementById('summary_total_item');
             const paidTotalEl = document.getElementById('summary_paid_total');
+            const cashbackEl = document.getElementById('summary_cashback');
+            const cashbackRow = document.getElementById('summary_cashback_row');
             const balanceEl = document.getElementById('summary_balance');
 
             if (totalItemEl) totalItemEl.textContent = formatRupiah(totalItem);
             if (paidTotalEl) paidTotalEl.textContent = formatRupiah(paidTotal);
+            if (cashbackEl) cashbackEl.textContent = formatRupiah(cashback);
+            if (cashbackRow) cashbackRow.style.display = cashback > 0 ? 'flex' : 'none';
             if (balanceEl) balanceEl.textContent = formatRupiah(balance);
         }
 
         form.addEventListener('input', function (event) {
-            if (event.target.matches('.item-harga, .item-diskon, .payment-nominal')) {
+            if (event.target.matches('.item-qty, .item-harga, .item-diskon, .payment-nominal')) {
                 recalcSummary();
             }
         });
@@ -513,6 +680,14 @@
                 if (row) {
                     row.classList.toggle('koreksi-row-deleted', event.target.checked);
                 }
+                recalcSummary();
+            }
+        });
+
+        form.addEventListener('click', function (event) {
+            const removeButton = event.target.closest('.remove-new-row');
+            if (removeButton) {
+                removeButton.closest('tr')?.remove();
                 recalcSummary();
             }
         });
