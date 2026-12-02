@@ -62,7 +62,7 @@
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn_destination_folder">Pilih Folder Tujuan</button>
         @endif
         <small class="text-muted" id="nxtether_folder_info">Folder belum dipilih.</small>
-        <small class="w-100 text-muted">Foto dipindahkan ke subfolder KO saat sesi foto aktif dan NX Tether terdeteksi.</small>
+        <small class="w-100 text-muted">Foto masuk ke Foto Studio/Tahun/Bulan/Tanggal/No KO Nama Customer (Fotografer - Studio) saat sesi aktif.</small>
     </div>
 
     <div class="card mb-3">
@@ -155,6 +155,10 @@
             let folderScanBusy = false;
             const processedPhotoKeys = new Set();
             const sourceBaselineNames = new Set();
+            const monthNamesId = [
+                'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
+                'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
+            ];
             (boardData || []).forEach(st => {
                 (st.items || []).forEach(it => {
                     if (parseInt(it.id, 10) > lastKnownQueueId) lastKnownQueueId = parseInt(it.id, 10);
@@ -299,6 +303,51 @@
                 return permission === 'granted';
             }
 
+            function safeFolderName(value, fallback = '-') {
+                const safe = String(value || '')
+                    .replace(/[<>:"/\\|?*]/g, '_')
+                    .trim()
+                    .replace(/[. ]+$/g, '');
+                return safe || fallback;
+            }
+
+            async function destinationKoFolder(queue) {
+                const now = new Date();
+                const year = String(now.getFullYear());
+                const monthNumber = String(now.getMonth() + 1).padStart(2, '0');
+                const monthFolder = `${monthNumber}. ${monthNamesId[now.getMonth()]}`;
+                const dayFolder = `${String(now.getDate()).padStart(2, '0')}-${monthNumber}-${year}`;
+
+                const yearHandle = await destinationDirectoryHandle.getDirectoryHandle(year, { create: true });
+                const monthHandle = await yearHandle.getDirectoryHandle(monthFolder, { create: true });
+                const dayHandle = await monthHandle.getDirectoryHandle(dayFolder, { create: true });
+                const koFolderName = safeFolderName(
+                    `${queue.no_ko} ${queue.nama_pelanggan} (${queue.photographer_name || '-'} - ${queue.studio_nama || '-'})`,
+                    safeFolderName(queue.no_ko, 'KO')
+                );
+
+                return dayHandle.getDirectoryHandle(koFolderName, { create: true });
+            }
+
+            async function nextPhotoFileName(directoryHandle, baseName, extension) {
+                let sequence = 0;
+                while (true) {
+                    const suffix = sequence === 0 ? '' : String(sequence).padStart(3, '0');
+                    const candidate = `${baseName}${suffix}${extension}`;
+                    try {
+                        await directoryHandle.getFileHandle(candidate);
+                        sequence++;
+                    } catch (error) {
+                        if (error?.name === 'NotFoundError') return candidate;
+                        if (error?.name === 'TypeMismatchError') {
+                            sequence++;
+                            continue;
+                        }
+                        throw error;
+                    }
+                }
+            }
+
             async function scanNxtetherPhotos() {
                 if (folderScanBusy || !nxTetherRunning || !sourceDirectoryHandle || !destinationDirectoryHandle) return;
                 const activeQueue = (boardData || []).flatMap((studio) => studio.items || [])
@@ -309,9 +358,11 @@
                     const sourceAllowed = await ensureDirectoryPermission(sourceDirectoryHandle);
                     const destinationAllowed = await ensureDirectoryPermission(destinationDirectoryHandle);
                     if (!sourceAllowed || !destinationAllowed) return;
-                    const koFolderName = String(activeQueue.no_ko).replace(/[<>:"/\\|?*]/g, '_').trim().replace(/[. ]+$/g, '');
-                    if (!koFolderName) return;
-                    const koHandle = await destinationDirectoryHandle.getDirectoryHandle(koFolderName, { create: true });
+                    const koHandle = await destinationKoFolder(activeQueue);
+                    const koPart = safeFolderName(activeQueue.no_ko, 'KO');
+                    const photographerPart = safeFolderName(activeQueue.photographer_name, 'Fotografer');
+                    const studioPart = safeFolderName(activeQueue.studio_nama, 'Studio');
+                    const photoBaseName = `${koPart}(${photographerPart}-${studioPart})`;
                     const extensions = new Set(['.jpg', '.jpeg', '.png', '.tif', '.tiff', '.nef', '.nrw', '.heic']);
                     for await (const [name, entry] of sourceDirectoryHandle.entries()) {
                         if (entry.kind !== 'file') continue;
@@ -324,8 +375,7 @@
                         await new Promise((resolve) => setTimeout(resolve, 800));
                         const stableFile = await entry.getFile();
                         if (stableFile.size !== file.size || stableFile.lastModified !== file.lastModified) continue;
-                        let targetName = name;
-                        try { await koHandle.getFileHandle(targetName); targetName = `${Date.now()}_${name}`; } catch (_) {}
+                        const targetName = await nextPhotoFileName(koHandle, photoBaseName, ext);
                         const targetHandle = await koHandle.getFileHandle(targetName, { create: true });
                         const writable = await targetHandle.createWritable();
                         await writable.write(await stableFile.arrayBuffer());
