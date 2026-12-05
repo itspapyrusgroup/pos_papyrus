@@ -323,6 +323,13 @@
                             </select>
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label">Wajib Lampiran</label>
+                            <select name="wajib_lampiran" class="form-select">
+                                <option value="0">Tidak</option>
+                                <option value="1">Ya (upload Word/PDF/Excel di POS)</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label">Status</label>
                             <select name="status" class="form-select">
                                 <option value="1">Aktif</option>
@@ -495,6 +502,13 @@
                                 <select name="track_stok" class="form-select">
                                     <option value="1" {{ $item->track_stok ? 'selected' : '' }}>Ya</option>
                                     <option value="0" {{ !$item->track_stok ? 'selected' : '' }}>Tidak</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Wajib Lampiran</label>
+                                <select name="wajib_lampiran" class="form-select">
+                                    <option value="0" {{ !$item->wajib_lampiran ? 'selected' : '' }}>Tidak</option>
+                                    <option value="1" {{ $item->wajib_lampiran ? 'selected' : '' }}>Ya (upload Word/PDF/Excel di POS)</option>
                                 </select>
                             </div>
                             <div class="col-md-4">

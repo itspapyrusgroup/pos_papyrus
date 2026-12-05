@@ -406,6 +406,11 @@
                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
                 </div>
                 <div class="modal-body">
+                    <div id="lampiran-wrap" class="alert alert-warning d-none">
+                        <label class="form-label fw-semibold mb-1"><i class="bi bi-paperclip me-1"></i> Lampiran Wajib (Word / PDF / Excel)</label>
+                        <input type="file" id="lampiran-file" class="form-control form-control-sm" accept=".pdf,.doc,.docx,.xls,.xlsx">
+                        <small id="lampiran-status" class="d-block mt-1 text-muted">Wajib diunggah karena ada produk yang mewajibkan lampiran. Maks 10 MB.</small>
+                    </div>
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
                             <label class="form-label">Metode Pembayaran</label>
@@ -1441,7 +1446,7 @@
             }
 
             const mainRow = `
-                <tr id="${rowId}" data-item-id="${item.id}" data-item-type="${item.tipe}" data-existing="0" data-original-price="${item.harga_default}" data-custom-items='${JSON.stringify(defaultItems)}'>
+                <tr id="${rowId}" data-item-id="${item.id}" data-item-type="${item.tipe}" data-existing="0" data-original-price="${item.harga_default}" data-wajib-lampiran="${item.wajib_lampiran ? 1 : 0}" data-custom-items='${JSON.stringify(defaultItems)}'>
                     <td>
                         <div class="fw-semibold">${item.nama}</div>
                         <small class="text-muted">${formatItemMeta(item)}</small>
@@ -1807,6 +1812,40 @@
                 });
         }
 
+        let lampiranState = { path: null, nama: null };
+        function cartNeedsLampiran() {
+            return $('#product-table-body tr[data-wajib-lampiran="1"][data-existing="0"]').length > 0;
+        }
+        $(document).on('change', '#lampiran-file', function () {
+            const file = this.files && this.files[0];
+            const $st = $('#lampiran-status');
+            lampiranState = { path: null, nama: null };
+            if (!file) return;
+            if (!/\.(pdf|docx?|xlsx?)$/i.test(file.name)) {
+                this.value = '';
+                $st.removeClass('text-muted text-success').addClass('text-danger').text('File harus berupa Word, PDF, atau Excel.');
+                return;
+            }
+            const fd = new FormData();
+            fd.append('file', file);
+            $st.removeClass('text-danger text-success').addClass('text-muted').text('Mengunggah...');
+            $.ajax({
+                url: "{{ route('transaksi-penjualan.lampiran') }}",
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': CSRF_TOKEN },
+                data: fd,
+                processData: false,
+                contentType: false
+            }).done(function (res) {
+                lampiranState = { path: res.path, nama: res.nama };
+                $st.removeClass('text-muted text-danger').addClass('text-success').text('Terunggah: ' + res.nama);
+            }).fail(function (xhr) {
+                const msg = xhr.responseJSON?.errors?.file?.[0] || xhr.responseJSON?.message || 'Gagal mengunggah lampiran (butuh koneksi internet).';
+                $('#lampiran-file').val('');
+                $st.removeClass('text-muted text-success').addClass('text-danger').text(msg);
+            });
+        });
+
         function buildPayload(allowMinusStock = false) {
             const existingItems = [];
             $('#product-table-body tr').each(function () {
@@ -1901,6 +1940,8 @@
                 sales_mode_id: $('#sales_mode_id').val(),
                 tanggal: $('#transaction_date').val(),
                 no_ko: ($('#no_ko').val() || '').trim(),
+                lampiran_path: cartNeedsLampiran() ? lampiranState.path : null,
+                lampiran_nama: cartNeedsLampiran() ? lampiranState.nama : null,
                 customer_name: $('#customer_name').val(),
                 phone: sanitizePhoneInput($('#phone').val()),
                 address: $('#address').val(),
@@ -2102,6 +2143,10 @@
             const allowExistingKoNoNewItems = koState.exists && koState.canAdd && ((payload.payments?.length || 0) > 0 || hasExistingItemChanges || hasApplicablePromo);
             if (!payload.items.length && !allowExistingKoNoNewItems) {
                 Swal.fire('Validasi', 'Tambahkan minimal satu item, atau untuk KO existing ubah/remove qty item existing / isi pembayaran pelunasan.', 'warning');
+                return;
+            }
+            if (cartNeedsLampiran() && !payload.lampiran_path) {
+                Swal.fire('Validasi', 'Produk yang dipilih wajib melampirkan file Word/PDF/Excel. Upload di jendela pembayaran.', 'warning');
                 return;
             }
             const isExistingKoAppend = koState.exists && koState.canAdd;
@@ -2860,6 +2905,7 @@
                 }, { preserveExistingEdits: true });
             });
             $('#paymentModal').on('shown.bs.modal', function () {
+                $('#lampiran-wrap').toggleClass('d-none', !cartNeedsLampiran());
                 initPaymentMethodSelect2();
                 const remaining = getRemainingBillAmount();
                 if (pendingPayments.length === 0 && remaining > 0) {

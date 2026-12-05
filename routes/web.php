@@ -108,6 +108,8 @@ Route::middleware('auth')->group(function () {
         Route::get('/transaksi-penjualan/produk-cari', [TransaksiPenjualanController::class, 'cariProduk'])->name('transaksi-penjualan.produk-cari');
         Route::get('/transaksi-penjualan/cek-ko', [TransaksiPenjualanController::class, 'cekKo'])->name('transaksi-penjualan.cek-ko');
         Route::get('/transaksi-penjualan/promosi-tersedia', [TransaksiPenjualanController::class, 'promosiTersedia'])->name('transaksi-penjualan.promosi-tersedia');
+        Route::post('/transaksi-penjualan/lampiran', [TransaksiPenjualanController::class, 'uploadLampiran'])->name('transaksi-penjualan.lampiran');
+        Route::get('/transaksi-penjualan/lampiran/{pesananPenjualan}', [TransaksiPenjualanController::class, 'downloadLampiran'])->name('transaksi-penjualan.lampiran.download');
         Route::post('/transaksi-penjualan/simpan', [TransaksiPenjualanController::class, 'simpan'])->name('transaksi-penjualan.simpan');
         Route::post('/pos/authorize-price-override', [TransaksiPenjualanController::class, 'authorizePriceOverride'])->name('pos.authorize-price-override');
         Route::get('/transaksi-penjualan/struk/{pesananPenjualan}', [TransaksiPenjualanController::class, 'struk'])->name('transaksi-penjualan.struk');

@@ -80,6 +80,7 @@ class BarangJasaController extends Controller
             'kategori_produk_kode' => ['required', 'exists:kategori_produk,kode'],
             'satuan_id' => ['nullable', 'exists:satuan,id'],
             'track_stok' => ['nullable', 'boolean'],
+            'wajib_lampiran' => ['nullable', 'boolean'],
             'harga_default' => ['required', 'numeric', 'min:0'],
             'status' => ['nullable', 'boolean'],
             'template_harga_ids' => ['nullable', 'array'],
@@ -98,6 +99,7 @@ class BarangJasaController extends Controller
                 'kategori_produk_kode' => strtoupper((string) $validated['kategori_produk_kode']),
                 'satuan_id' => $validated['satuan_id'] ?? null,
                 'track_stok' => (bool) ($validated['track_stok'] ?? false),
+                'wajib_lampiran' => (bool) ($validated['wajib_lampiran'] ?? false),
                 'harga_default' => $validated['harga_default'],
                 'status' => (bool) ($validated['status'] ?? true),
             ]);
@@ -116,6 +118,7 @@ class BarangJasaController extends Controller
             'kategori_produk_kode' => ['required', 'exists:kategori_produk,kode'],
             'satuan_id' => ['nullable', 'exists:satuan,id'],
             'track_stok' => ['nullable', 'boolean'],
+            'wajib_lampiran' => ['nullable', 'boolean'],
             'harga_default' => ['required', 'numeric', 'min:0'],
             'status' => ['nullable', 'boolean'],
             'template_harga_ids' => ['nullable', 'array'],
@@ -141,6 +144,7 @@ class BarangJasaController extends Controller
                 'kategori_produk_kode' => strtoupper((string) $validated['kategori_produk_kode']),
                 'satuan_id' => $validated['satuan_id'] ?? null,
                 'track_stok' => $requestedTrackStok,
+                'wajib_lampiran' => (bool) ($validated['wajib_lampiran'] ?? false),
                 'harga_default' => $validated['harga_default'],
                 'status' => (bool) ($validated['status'] ?? false),
             ]);
