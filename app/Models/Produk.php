@@ -17,12 +17,14 @@ class Produk extends Model
         'kategori_produk_kode',
         'satuan_id',
         'track_stok',
+        'wajib_lampiran',
         'harga_default',
         'status',
     ];
 
     protected $casts = [
         'track_stok' => 'boolean',
+        'wajib_lampiran' => 'boolean',
         'status' => 'boolean',
     ];
 

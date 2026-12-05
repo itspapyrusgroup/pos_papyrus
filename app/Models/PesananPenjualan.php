@@ -40,6 +40,8 @@ class PesananPenjualan extends Model
         'member_points_awarded',
         'member_points_member_id',
         'catatan',
+        'lampiran_path',
+        'lampiran_nama',
         'voided_at',
     ];
 

@@ -71,6 +71,12 @@
                 <span class="detail-info-label">No SO</span>
                 <div class="detail-info-value">{{ $order->nomor_so }}</div>
             </div>
+            @if($order->lampiran_path)
+            <div class="detail-info-item">
+                <span class="detail-info-label">Lampiran</span>
+                <div class="detail-info-value"><a href="{{ route('transaksi-penjualan.lampiran.download', $order) }}"><i class="bi bi-paperclip"></i> {{ $order->lampiran_nama ?? 'Unduh' }}</a></div>
+            </div>
+            @endif
             <div class="detail-info-item">
                 <span class="detail-info-label">No KO</span>
                 <div class="detail-info-value">{{ $order->kantongOrder->nomor_ko ?? '-' }}</div>

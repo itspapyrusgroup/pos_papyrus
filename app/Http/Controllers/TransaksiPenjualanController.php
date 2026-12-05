@@ -1350,6 +1350,29 @@ class TransaksiPenjualanController extends Controller
         return $current >= $jamMulai || $current <= $jamSampai;
     }
 
+    public function uploadLampiran(Request $request)
+    {
+        $request->validate([
+            'file' => ['required', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx'],
+        ], [
+            'file.mimes' => 'Lampiran harus berupa file Word, PDF, atau Excel.',
+            'file.max' => 'Ukuran lampiran maksimal 10 MB.',
+        ]);
+
+        $file = $request->file('file');
+        $path = $file->storeAs('lampiran-penjualan', now()->format('YmdHis') . '-' . \Illuminate\Support\Str::random(8) . '.' . strtolower($file->getClientOriginalExtension()), 'local');
+
+        return response()->json(['path' => $path, 'nama' => $file->getClientOriginalName()]);
+    }
+
+    public function downloadLampiran(PesananPenjualan $pesananPenjualan)
+    {
+        $this->ensureCabangAccessible((int) $pesananPenjualan->cabang_id);
+        abort_unless($pesananPenjualan->lampiran_path && \Illuminate\Support\Facades\Storage::disk('local')->exists($pesananPenjualan->lampiran_path), 404);
+
+        return \Illuminate\Support\Facades\Storage::disk('local')->download($pesananPenjualan->lampiran_path, $pesananPenjualan->lampiran_nama ?: basename($pesananPenjualan->lampiran_path));
+    }
+
     public function cariProduk(Request $request)
     {
         $q = trim((string) $request->query('q', ''));
@@ -1373,7 +1396,7 @@ class TransaksiPenjualanController extends Controller
             })
             ->where('status', true)
             ->limit($limit)
-            ->get(['id', 'kode', 'nama', 'harga_default']);
+            ->get(['id', 'kode', 'nama', 'harga_default', 'wajib_lampiran']);
 
         $paketRows = \App\Models\Paket::query()
             ->with(['items.produk:id,kode,nama,harga_default'])
@@ -1422,6 +1445,7 @@ class TransaksiPenjualanController extends Controller
                 'kode' => $item->kode,
                 'nama' => $item->nama,
                 'tipe' => 'PRODUK',
+                'wajib_lampiran' => (bool) $item->wajib_lampiran,
                 'harga_default' => (float) $harga,
             ];
         })->values();
@@ -1494,6 +1518,8 @@ class TransaksiPenjualanController extends Controller
             'payments.*.nominal' => ['required_with:payments', 'numeric', 'min:0'],
             'payments.*.tipe' => ['required_with:payments', 'in:DP,FINAL,ADDON,VOID'],
             'no_ko' => ['nullable', 'string', 'max:30'],
+            'lampiran_path' => ['nullable', 'string', 'max:255'],
+            'lampiran_nama' => ['nullable', 'string', 'max:255'],
             'existing_items' => ['nullable', 'array'],
             'existing_items.*.id' => ['required_with:existing_items', 'integer'],
             'existing_items.*.qty' => ['required_with:existing_items', 'integer', 'min:0'],
@@ -1552,6 +1578,21 @@ class TransaksiPenjualanController extends Controller
                     "items.$idx.paket_id" => ['Paket wajib dipilih untuk item jenis PAKET.'],
                 ]);
             }
+        }
+
+        $produkWajibLampiran = Produk::query()
+            ->whereIn('id', collect($validated['items'] ?? [])->pluck('produk_id')->filter()->map(fn ($id) => (int) $id)->all())
+            ->where('wajib_lampiran', true)
+            ->pluck('nama')
+            ->all();
+        $lampiranPath = trim((string) ($validated['lampiran_path'] ?? ''));
+        if ($lampiranPath !== '' && !(str_starts_with($lampiranPath, 'lampiran-penjualan/') && !str_contains($lampiranPath, '..') && \Illuminate\Support\Facades\Storage::disk('local')->exists($lampiranPath))) {
+            throw ValidationException::withMessages(['lampiran_path' => ['File lampiran tidak valid, silakan upload ulang.']]);
+        }
+        if (!empty($produkWajibLampiran) && $lampiranPath === '') {
+            throw ValidationException::withMessages([
+                'lampiran_path' => ['Produk ' . implode(', ', $produkWajibLampiran) . ' wajib melampirkan file (Word/PDF/Excel).'],
+            ]);
         }
 
         $itemPayloadForValidation = $this->buildItemPayload($validated['items'] ?? []);
@@ -2302,6 +2343,8 @@ class TransaksiPenjualanController extends Controller
             'balance' => $total,
             'status_pembayaran' => 'DRAFT',
             'catatan' => $catatanOrder !== '' ? $catatanOrder : null,
+            'lampiran_path' => (!empty($produkWajibLampiran) && $lampiranPath !== '') ? $lampiranPath : null,
+            'lampiran_nama' => (!empty($produkWajibLampiran) && $lampiranPath !== '') ? ($validated['lampiran_nama'] ?? basename($lampiranPath)) : null,
             'created_at' => $transactionAt,
             'updated_at' => $transactionAt,
         ]);
