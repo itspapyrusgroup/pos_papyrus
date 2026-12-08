@@ -203,6 +203,8 @@ return [
         'transaksi-penjualan.promosi-tersedia' => 'pos.transaksi.read',
         'transaksi-penjualan.simpan' => 'pos.transaksi.create',
         'transaksi-penjualan.struk' => 'pos.transaksi.create',
+        'transaksi-penjualan.lampiran' => 'pos.transaksi.create',
+        'transaksi-penjualan.lampiran.download' => 'pos.transaksi.read',
         'pos.authorize-price-override' => 'pos.transaksi.read',
         'pos.tutup-kasir' => 'pos.tutup_kasir.view',
         'pos.tutup-kasir.open' => 'pos.tutup_kasir.close',
