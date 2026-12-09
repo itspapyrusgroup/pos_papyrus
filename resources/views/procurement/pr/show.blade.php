@@ -146,6 +146,13 @@
     </div>
   @endif
 
+  @if($user->hasPermission('procurement.distribusi.manage') && in_array($pr->status, [PR::STATUS_SEBAGIAN_PO, PR::STATUS_SELESAI_PO], true))
+    <div class="pp-card d-flex flex-wrap gap-2 align-items-center justify-content-between">
+      <div>Diterima di gudang: <b>{{ rtrim(rtrim(number_format($pr->items->sum('qty_diterima'), 2, ',', '.'), '0'), ',') }}</b> • terdistribusi: <b>{{ rtrim(rtrim(number_format($pr->items->sum('qty_didistribusi'), 2, ',', '.'), '0'), ',') }}</b></div>
+      <a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.create', $pr->id) }}"><i class="bi bi-truck"></i> Buat Distribusi</a>
+    </div>
+  @endif
+
   @if($pr->pesananPembelian->isNotEmpty())
     <div class="pp-card"><h2>Purchase Order terkait</h2>
       @foreach($pr->pesananPembelian as $po)

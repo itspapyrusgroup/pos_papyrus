@@ -6,6 +6,9 @@ return [
 
     'ppn_persen' => 11,
 
+    // Toleransi kelebihan penerimaan terhadap qty PO (persen). 0 = tidak boleh lebih.
+    'toleransi_terima_persen' => (float) env('PROCUREMENT_TOLERANSI_TERIMA', 0),
+
     // Term of Payment yang tersedia: kode => [label, hari jatuh tempo].
     'top' => [
         'CASH' => ['Cash', 0],

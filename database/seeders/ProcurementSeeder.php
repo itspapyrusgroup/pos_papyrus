@@ -22,18 +22,22 @@ class ProcurementSeeder extends Seeder
         $this->permissionDariConfig();
 
         $akses = [
-            'Pemohon' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel'],
+            'Pemohon' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
+                'procurement.distribusi.read', 'procurement.distribusi.confirm', 'procurement.stok.read'],
             'Supervisor' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
                 'procurement.approval.read', 'procurement.approval.approve'],
             'Manager Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update',
                 'procurement.pr.cancel', 'procurement.approval.read', 'procurement.approval.approve',
-                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage'],
+                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage',
+                'procurement.gr.read', 'procurement.distribusi.read', 'procurement.stok.read'],
             'Owner' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.approval.read', 'procurement.approval.approve',
                 'procurement.vendor.read', 'procurement.po.read'],
             'Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
-                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage'],
-            'Inventory' => ['procurement.access', 'procurement.pr.read'],
-            'Finance' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.vendor.read', 'procurement.po.read'],
+                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage',
+                'procurement.gr.read', 'procurement.distribusi.read', 'procurement.stok.read'],
+            'Inventory' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel', 'procurement.po.read', 'procurement.gr.read', 'procurement.gr.manage',
+                'procurement.distribusi.read', 'procurement.distribusi.manage', 'procurement.distribusi.confirm', 'procurement.stok.read', 'procurement.stok.manage'],
+            'Finance' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.vendor.read', 'procurement.po.read', 'procurement.gr.read', 'procurement.stok.read'],
         ];
 
         $roles = [];

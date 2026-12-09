@@ -91,7 +91,7 @@
             @endphp
             @include('procurement.pr._item_row', ['item' => $stub])
           @endforeach
-        @elseif($edit)
+        @elseif($edit || $pr->items->isNotEmpty())
           @foreach($pr->items as $it) @include('procurement.pr._item_row', ['item' => $it]) @endforeach
         @endif
       </div>

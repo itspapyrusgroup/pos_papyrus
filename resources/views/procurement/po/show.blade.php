@@ -66,6 +66,16 @@
     <div class="pp-total-bar mt-2"><span>Grand Total</span><span>{{ $rp($po->grand_total) }}</span></div>
   </div>
 
+  @if($po->penerimaan->isNotEmpty())
+    <div class="pp-card"><h2>Penerimaan Barang (GR)</h2>
+      @foreach($po->penerimaan->sortByDesc('id') as $g)
+        <a class="pp-list-item" href="{{ route('procurement.gr.show', $g->id) }}"><div class="pp-row"><span class="pp-no">{{ $g->nomor_penerimaan }}</span>
+          <span class="pp-status {{ $g->dibatalkan() ? 'pp-status-gagal' : 'pp-status-sukses' }}">{{ $g->dibatalkan() ? 'Dibatalkan' : 'Diposting' }}</span></div>
+          <div class="pp-muted">{{ $g->tanggal_penerimaan?->format('d/m/Y') }}</div></a>
+      @endforeach
+    </div>
+  @endif
+
   <div class="pp-card">
     <h2>Riwayat</h2>
     <ul class="pp-timeline mb-0">
@@ -84,6 +94,9 @@
     @if($wa)<a class="pp-btn pp-ok" href="{{ $wa }}" target="_blank" rel="noopener noreferrer"><i class="bi bi-whatsapp"></i> Kirim via WhatsApp</a>
     @elseif($po->status !== PO::DRAFT && $po->status !== PO::DIBATALKAN)<span class="pp-muted align-self-center">Isi nomor WhatsApp vendor untuk berbagi PO.</span>@endif
 
+    @if(in_array($po->status, [PO::DITERBITKAN, PO::SEBAGIAN], true) && $user->hasPermission('procurement.gr.manage'))
+      <a class="pp-btn" href="{{ route('procurement.gr.create', $po->id) }}"><i class="bi bi-box-seam"></i> Terima Barang</a>
+    @endif
     @if($bolehKelola && $po->status === PO::DRAFT)
       <a class="pp-btn" href="{{ route('procurement.po.edit', $po->id) }}"><i class="bi bi-pencil"></i> Ubah Draft</a>
       <form method="POST" action="{{ route('procurement.po.terbitkan', $po->id) }}" data-konfirmasi="Terbitkan PO {{ $po->nomor_po }}? Setelah terbit PO tidak bisa diedit.">@csrf

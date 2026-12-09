@@ -16,6 +16,11 @@ class PenerimaanBarangItem extends Model
         'pesanan_pembelian_item_id',
         'produk_id',
         'qty_terima',
+        'qty_reject',
+        'qty_dibatalkan',
+        'alasan_reject',
+        'batch',
+        'expired_date',
         'catatan',
     ];
 

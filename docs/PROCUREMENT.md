@@ -101,3 +101,27 @@ Permission baru: `procurement.vendor.read|manage`, `procurement.po.read|manage` 
 lewat migrasi; `ProcurementSeeder` memberi akses ke role Purchasing / Manager Purchasing / Owner / Finance).
 
 Migrasi: `2026_12_11_000001_create_procurement_po_and_vendor_tables`, `2026_12_11_000002_add_procurement_po_vendor_permissions`.
+
+## Fase 3 — Penerimaan barang (GR), stok, distribusi
+
+**Alur:** PO terbit → *Penerimaan Barang* (GR parsial, foto, QC) → stok gudang bertambah → *Distribusi* (Draft → Dikirim → Diterima) → PR `SELESAI`.
+
+- **StokService** (`app/Services/StokService.php`): satu pintu mutasi `stok_cabang` + `kartu_stok` dengan row lock dan penolakan saldo negatif.
+  Dipakai GR dan distribusi. Controller POS lama (penjualan, retur, penyesuaian, dll.) belum dimigrasikan ke service ini — dilakukan bertahap
+  agar kasir tidak terganggu.
+- **GR:** `GR-YYMM-####`. Per baris: qty diterima (lolos QC), qty reject + alasan (wajib), batch/expired opsional. Validasi total diterima ≤ qty PO
+  (+ `PROCUREMENT_TOLERANSI_TERIMA`, persen, default 0). Posting dalam satu transaksi: stok masuk (tipe `PEMBELIAN`), `qty_diterima` baris PR,
+  status PO (`PARTIAL_RECEIVED` / `RECEIVED`), rating otomatis vendor. Foto surat jalan & barang disimpan privat (disk `local`).
+  GR tidak diedit; **Batalkan GR** membuat mutasi balik (`PEMBATALAN_GR`) dan gagal bila stok sudah terpakai. Qty yang dibatalkan dipindah ke
+  `qty_dibatalkan` (`qty_terima` jadi 0) agar laporan lama yang menjumlahkan `qty_terima` tetap benar.
+- **Rating vendor otomatis:** 50% ketepatan waktu, 30% kesesuaian qty, 20% bebas reject; override manual tetap diprioritaskan.
+- **Distribusi:** `DST-YYMM-####`, referensi PR. *Kirim* mengurangi stok gudang (`DISTRIBUSI`); pemohon/penerima *Konfirmasi* qty diterima (catatan wajib bila
+  kurang) → stok masuk ke cabang tujuan, selisih kembali ke gudang. Gudang = cabang tujuan → tanpa mutasi, hanya konfirmasi. PR menjadi `SELESAI`
+  bila semua barang sudah di-PO penuh dan terdistribusi.
+- **Stok Bahan:** tabel `stok_batas` (min/maks per item per lokasi; tidak mengubah `stok_cabang` POS). Status Aman/Menipis/Habis, qty dalam pemesanan
+  (outstanding PO), harga terakhir, valuasi (perkiraan = stok × harga beli terakhir), kartu stok, dan **Saran Reorder** → *+ Buat PR* mengisi form PR
+  (maksimum − stok − qty dipesan, atau 2× minimum bila maksimum kosong). Peringatan stok menipis tampil di beranda.
+- **Menu lama:** *Penerimaan Barang → Tambah* dialihkan ke modul ini.
+
+Permission baru: `procurement.gr.read|manage`, `procurement.distribusi.read|manage|confirm`, `procurement.stok.read|manage`.
+Migrasi: `2026_12_12_000001_create_procurement_gr_distribusi_stok_tables`, `2026_12_12_000002_add_procurement_gr_distribusi_stok_permissions`.

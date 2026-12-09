@@ -19,7 +19,23 @@ class PenerimaanBarang extends Model
         'status',
         'dibuat_oleh',
         'catatan',
+        'nomor_surat_jalan',
+        'foto_surat_jalan_path',
+        'foto_barang_path',
+        'dibatalkan_at',
+        'dibatalkan_oleh',
+        'alasan_batal',
     ];
+
+    protected $casts = [
+        'tanggal_penerimaan' => 'date',
+        'dibatalkan_at' => 'datetime',
+    ];
+
+    public function dibatalkan(): bool
+    {
+        return $this->status === 'CANCELLED';
+    }
 
     public function pesananPembelian()
     {

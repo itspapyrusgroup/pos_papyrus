@@ -45,7 +45,10 @@ use App\Http\Controllers\Procurement\ApprovalController;
 use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
 use App\Http\Controllers\Procurement\NotifikasiController;
 use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
+use App\Http\Controllers\Procurement\DistribusiController;
+use App\Http\Controllers\Procurement\GoodsReceiptController;
 use App\Http\Controllers\Procurement\PurchaseOrderController;
+use App\Http\Controllers\Procurement\StokController as ProcurementStokController;
 use App\Http\Controllers\Procurement\VendorController;
 use App\Http\Controllers\Procurement\PurchaseRequestController;
 use App\Http\Controllers\Persediaan\BarangJasaController;
@@ -348,6 +351,25 @@ Route::middleware('auth')->group(function () {
             Route::post('/po/{pesananPembelian}/revisi', [PurchaseOrderController::class, 'revisi'])->name('po.revisi');
             Route::get('/po/{pesananPembelian}/pdf', [PurchaseOrderController::class, 'pdf'])->name('po.pdf');
             Route::get('/po/{pesananPembelian}/bukti', [PurchaseOrderController::class, 'bukti'])->name('po.bukti');
+
+            Route::get('/gr', [GoodsReceiptController::class, 'index'])->name('gr.index');
+            Route::get('/gr/po/{pesananPembelian}/terima', [GoodsReceiptController::class, 'create'])->name('gr.create');
+            Route::post('/gr/po/{pesananPembelian}', [GoodsReceiptController::class, 'store'])->name('gr.store');
+            Route::get('/gr/{penerimaanBarang}', [GoodsReceiptController::class, 'show'])->name('gr.show');
+            Route::post('/gr/{penerimaanBarang}/batalkan', [GoodsReceiptController::class, 'batalkan'])->name('gr.batalkan');
+            Route::get('/gr/{penerimaanBarang}/foto/{jenis}', [GoodsReceiptController::class, 'foto'])->whereIn('jenis', ['surat-jalan', 'barang'])->name('gr.foto');
+
+            Route::get('/distribusi', [DistribusiController::class, 'index'])->name('distribusi.index');
+            Route::get('/distribusi/pr/{permintaanBarang}/baru', [DistribusiController::class, 'create'])->name('distribusi.create');
+            Route::post('/distribusi/pr/{permintaanBarang}', [DistribusiController::class, 'store'])->name('distribusi.store');
+            Route::get('/distribusi/{distribusi}', [DistribusiController::class, 'show'])->name('distribusi.show');
+            Route::post('/distribusi/{distribusi}/kirim', [DistribusiController::class, 'kirim'])->name('distribusi.kirim');
+            Route::post('/distribusi/{distribusi}/konfirmasi', [DistribusiController::class, 'konfirmasi'])->name('distribusi.konfirmasi');
+            Route::post('/distribusi/{distribusi}/batalkan', [DistribusiController::class, 'batalkan'])->name('distribusi.batalkan');
+
+            Route::get('/stok', [ProcurementStokController::class, 'index'])->name('stok.index');
+            Route::post('/stok/batas', [ProcurementStokController::class, 'simpanBatas'])->name('stok.batas');
+            Route::get('/stok/kartu/{produk}', [ProcurementStokController::class, 'kartu'])->name('stok.kartu');
 
             Route::get('/pengaturan', [ProcurementPengaturanController::class, 'index'])->name('pengaturan.index');
             Route::post('/pengaturan/departemen', [ProcurementPengaturanController::class, 'simpanDepartemen'])->name('pengaturan.departemen.store');

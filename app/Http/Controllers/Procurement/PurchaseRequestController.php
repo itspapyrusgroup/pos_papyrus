@@ -64,10 +64,27 @@ class PurchaseRequestController extends Controller
 
     public function create(Request $request)
     {
-        return view('procurement.pr.form', $this->dataForm(new PermintaanBarang([
-            'tanggal_permintaan' => now(),
-            'prioritas' => 'NORMAL',
-        ])));
+        $pr = new PermintaanBarang(['tanggal_permintaan' => now(), 'prioritas' => 'NORMAL']);
+
+        // Prefill dari saran reorder stok: ?cabang_id=..&isi[produk_id]=qty
+        if ($request->filled('cabang_id')) {
+            $pr->cabang_id = (int) $request->input('cabang_id');
+        }
+        $isi = collect($request->input('isi', []))->filter(fn ($q) => (float) $q > 0);
+        if ($isi->isNotEmpty()) {
+            $produk = Produk::query()->with('satuan')->whereIn('id', $isi->keys())->get()->keyBy('id');
+            $harga = $this->hargaTerakhir($produk->keys()->all());
+            $pr->setRelation('items', $isi->map(function ($qty, $produkId) use ($produk, $harga) {
+                $p = $produk[$produkId] ?? null;
+
+                return $p ? new \App\Models\PermintaanBarangItem([
+                    'produk_id' => $p->id, 'qty' => (float) $qty, 'satuan' => $p->satuan?->nama,
+                    'harga_estimasi' => (float) ($harga[$p->id] ?? $p->harga_default ?? 0),
+                ]) : null;
+            })->filter()->values()->each(fn ($i) => $i->setRelation('produk', $produk[$i->produk_id])));
+        }
+
+        return view('procurement.pr.form', $this->dataForm($pr));
     }
 
     public function store(Request $request)

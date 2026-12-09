@@ -71,7 +71,7 @@ class PesananPembelian extends Model
 
     public function bisaDibatalkan(): bool
     {
-        return in_array($this->status, [self::DRAFT, self::DITERBITKAN], true) && !$this->penerimaan()->exists();
+        return in_array($this->status, [self::DRAFT, self::DITERBITKAN], true) && !$this->penerimaan()->where('status', '!=', 'CANCELLED')->exists();
     }
 
     public function terlambat(): bool

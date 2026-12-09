@@ -31,6 +31,27 @@
     @endforelse
   </div>
 
+  @if(auth()->user()->hasPermission('procurement.stok.read'))
+    <div class="pp-card">
+      <div class="d-flex align-items-center gap-3 mb-3">
+        <span class="pp-kpi"><span class="ikon" style="background:#fee2e2;color:#dc2626"><i class="bi bi-exclamation-triangle"></i></span></span>
+        <div><h2 class="mb-0">Peringatan Stok Menipis</h2><div class="pp-muted">{{ $stokMenipis->count() }} item di bawah batas minimum</div></div>
+      </div>
+      @forelse($stokMenipis as $m)
+        <div class="d-flex justify-content-between align-items-center gap-2 p-3 mb-2" style="background:#fff7f7;border:1px solid #fecaca;border-radius:12px">
+          <div><div class="small fw-bold" style="color:#dc2626">{{ $m->kode }} <span class="pp-muted fw-normal">• {{ $m->cabang }}</span></div><div class="fw-semibold">{{ $m->nama }}</div>
+            <div class="small">Sisa: <b style="color:#dc2626">{{ rtrim(rtrim(number_format($m->stok, 2, ',', '.'), '0'), ',') }}</b> (Min: {{ rtrim(rtrim(number_format($m->stok_minimum, 2, ',', '.'), '0'), ',') }})</div></div>
+          @if(auth()->user()->hasPermission('procurement.pr.create'))
+            @php $saran = max(($m->stok_maksimum > 0 ? $m->stok_maksimum : $m->stok_minimum * 2) - $m->stok, 0); @endphp
+            <a class="pp-btn pp-ghost" style="min-height:38px" href="{{ route('procurement.pr.create', ['cabang_id' => $m->cabang_id, 'isi' => [$m->produk_id => $saran]]) }}">+ Buat PR</a>
+          @endif
+        </div>
+      @empty
+        <div class="pp-empty"><i class="bi bi-check2-circle"></i>Semua stok di atas batas minimum.</div>
+      @endforelse
+    </div>
+  @endif
+
   <div class="pp-grid pp-2">
     <div class="pp-card">
       <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="mb-0">Antrean Purchase Request Terbaru</h2><a class="fw-bold small" href="{{ route('procurement.pr.index') }}">Lihat Semua ›</a></div>

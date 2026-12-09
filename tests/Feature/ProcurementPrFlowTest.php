@@ -35,6 +35,8 @@ class ProcurementPrFlowTest extends TestCase
             $this->markTestSkipped('Butuh MySQL yang sudah dimigrasi.');
         }
 
+        // Role id 1 diperlakukan sebagai Super Admin oleh aplikasi; pastikan ia tidak terambil role uji pada DB yang baru dimigrasi.
+        Role::query()->firstOrCreate(['nama' => 'Super Admin'], ['status' => true]);
         $this->seed(ProcurementSeeder::class);
         config(['sync.app_mode' => 'cloud_center']); // pengadaan hanya berjalan di server pusat
 

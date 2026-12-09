@@ -55,6 +55,15 @@
     @if($user->hasPermission('procurement.po.read'))
       <a class="{{ $aktif('procurement.po.*') }}" href="{{ route('procurement.po.index') }}"><i class="bi bi-bag-check"></i> Purchase Order</a>
     @endif
+    @if($user->hasPermission('procurement.gr.read'))
+      <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i> Penerimaan Barang</a>
+    @endif
+    @if($user->hasPermission('procurement.distribusi.read'))
+      <a class="{{ $aktif('procurement.distribusi.*') }}" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>
+    @endif
+    @if($user->hasPermission('procurement.stok.read'))
+      <a class="{{ $aktif('procurement.stok.*') }}" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>
+    @endif
     @if($user->hasPermission('procurement.vendor.read'))
       <a class="{{ $aktif('procurement.vendor.*') }}" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>
     @endif
@@ -94,6 +103,9 @@
     @if($user->hasPermission('procurement.po.read'))
       <a class="{{ $aktif('procurement.po.*') }}" href="{{ route('procurement.po.index') }}"><i class="bi bi-bag-check"></i>PO</a>
     @endif
+    @if($user->hasPermission('procurement.gr.read'))
+      <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i>GR</a>
+    @endif
     <a class="{{ $aktif('procurement.notifikasi.*') }}" href="{{ route('procurement.notifikasi.index') }}"><i class="bi bi-bell"></i>Notifikasi
       @if($jumlahNotif > 0)<span class="pp-badge">{{ $jumlahNotif }}</span>@endif</a>
     <button type="button" data-bs-toggle="offcanvas" data-bs-target="#ppLainnya"><i class="bi bi-three-dots"></i>Lainnya</button>
@@ -102,6 +114,8 @@
   <div class="offcanvas offcanvas-bottom" tabindex="-1" id="ppLainnya" style="height:auto">
     <div class="offcanvas-header"><h5 class="offcanvas-title">Menu Lainnya</h5><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button></div>
     <div class="offcanvas-body d-grid gap-2 pb-4">
+      @if($user->hasPermission('procurement.distribusi.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>@endif
+      @if($user->hasPermission('procurement.stok.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>@endif
       @if($user->hasPermission('procurement.vendor.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>@endif
       @if($bolehPengaturan)<a class="pp-btn pp-ghost" href="{{ route('procurement.pengaturan.index') }}"><i class="bi bi-gear"></i> Pengaturan</a>@endif
       <a class="pp-btn pp-ghost" href="{{ route('home') }}"><i class="bi bi-box-arrow-left"></i> Kembali ke POS</a>

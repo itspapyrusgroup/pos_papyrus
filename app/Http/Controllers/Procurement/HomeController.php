@@ -37,7 +37,12 @@ class HomeController extends Controller
             ->latest('tanggal_mutasi')->limit(5)->get();
         $produkLog = \App\Models\Produk::query()->with('satuan')->whereIn('id', $logGudang->pluck('produk_id'))->get()->keyBy('id');
 
+        $stokMenipis = $user->hasPermission('procurement.stok.read')
+            ? app(\App\Services\Procurement\StokMonitorService::class)->menipis($this->accessibleCabangIds(), 8)
+            : collect();
+
         return view('procurement.home', [
+            'stokMenipis' => $stokMenipis,
             'realisasi' => $realisasi,
             'antreanPr' => PermintaanBarang::query()->visibleTo($user)->with(['departemen', 'pembuat', 'items'])->latest('id')->limit(5)->get(),
             'logGudang' => $logGudang,
