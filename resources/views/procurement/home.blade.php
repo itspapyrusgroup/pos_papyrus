@@ -12,6 +12,54 @@
       <div class="small" style="color:#2563eb">Total {{ $rpj($kpi['po_aktif_nilai']) }}</div></div><div class="ikon biru"><i class="bi bi-truck"></i></div></div></div>
   </div>
 
+  @php $warna = ['#059669', '#14b8a6', '#3b82f6', '#6366f1', '#f59e0b', '#ec4899']; $maks = max((float) $realisasi->max('total'), 1); @endphp
+  <div class="pp-card">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
+      <div><h2 class="mb-0">Realisasi Pengeluaran per Kategori</h2><div class="pp-muted">Komitmen dari PO yang diterbitkan bulan berjalan. Pagu budget diatur di Fase 4.</div></div>
+      <span class="pp-chip">{{ now()->translatedFormat('F Y') }}</span>
+    </div>
+    @forelse($realisasi as $i => $r)
+      <div class="mb-3">
+        <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+          <span class="fw-semibold"><i class="bi bi-circle-fill small me-2" style="color:{{ $warna[$i % count($warna)] }}"></i>{{ $r->nama }}</span>
+          <b>{{ $rpj($r->total) }}</b>
+        </div>
+        <div class="pp-progress mt-1"><span style="width:{{ round($r->total / $maks * 100) }}%;background:{{ $warna[$i % count($warna)] }}"></span></div>
+      </div>
+    @empty
+      <div class="pp-empty"><i class="bi bi-bar-chart"></i>Belum ada PO terbit bulan ini.</div>
+    @endforelse
+  </div>
+
+  <div class="pp-grid pp-2">
+    <div class="pp-card">
+      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="mb-0">Antrean Purchase Request Terbaru</h2><a class="fw-bold small" href="{{ route('procurement.pr.index') }}">Lihat Semua ›</a></div>
+      @forelse($antreanPr as $pr)
+        <a class="d-flex justify-content-between align-items-start gap-2 py-3 border-top" href="{{ route('procurement.pr.show', $pr->id) }}" style="color:inherit">
+          <div><b>{{ $pr->nomor_permintaan }}</b>
+            @if($pr->prioritas !== 'NORMAL')<span class="pp-status pp-prio-{{ $pr->prioritas }}">{{ strtoupper(\App\Models\PermintaanBarang::PRIORITAS[$pr->prioritas]) }}</span>@endif
+            <div class="pp-muted">{{ $pr->departemen?->nama ?? '-' }} • {{ $pr->items->count() }} item • Oleh {{ $pr->pembuat?->name }}</div></div>
+          <div class="text-end"><b class="text-nowrap">{{ $rpj($pr->total_estimasi) }}</b><div><span class="pp-status {{ \App\Models\PermintaanBarang::kelasStatus($pr->status) }}">{{ \App\Models\PermintaanBarang::labelStatus($pr->status) }}</span></div></div>
+        </a>
+      @empty
+        <div class="pp-empty"><i class="bi bi-inbox"></i>Belum ada PR.</div>
+      @endforelse
+    </div>
+    <div class="pp-card">
+      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="mb-0">Log Aktivitas Gudang &amp; Penerimaan</h2><a class="fw-bold small" href="{{ route('persediaan.barang-jasa') }}">Cek Stok ›</a></div>
+      @forelse($logGudang as $log)
+        @php $pr = $produkLog[$log->produk_id] ?? null; @endphp
+        <div class="d-flex justify-content-between align-items-center gap-2 p-3 mb-2" style="background:var(--pp-bg);border:1px solid var(--pp-line);border-radius:12px">
+          <div><div class="small fw-bold" style="color:#059669">MASUK (GR)</div><div class="fw-semibold">{{ $pr?->nama ?? '-' }}</div>
+            <div class="pp-muted">{{ $log->catatan ?: ($log->referensi_tipe . ' #' . $log->referensi_id) }} • {{ $log->tanggal_mutasi?->format('d/m/Y H:i') }}</div></div>
+          <span class="pp-tag bg-white border text-nowrap">+{{ rtrim(rtrim(number_format($log->qty_masuk, 2, ',', '.'), '0'), ',') }} {{ $pr?->satuan?->nama }}</span>
+        </div>
+      @empty
+        <div class="pp-empty"><i class="bi bi-box-seam"></i>Belum ada penerimaan barang.</div>
+      @endforelse
+    </div>
+  </div>
+
   <div class="pp-grid pp-2">
     @if(auth()->user()->hasPermission('procurement.approval.approve'))
       <div class="pp-card">
