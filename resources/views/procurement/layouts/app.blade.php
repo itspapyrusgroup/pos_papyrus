@@ -4,6 +4,12 @@
   $jumlahNotif = $user->unreadNotifications()->count();
   $aktif = fn (string $pola) => request()->routeIs($pola) ? 'active' : '';
   $bolehPengaturan = $user->hasPermission('procurement.pengaturan.manage');
+  $namaBu = $user->cabang()->with('perusahaan:id,nama')->get()->pluck('perusahaan.nama')->filter()->unique()->first() ?? 'Papyrus';
+  $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  $periode = $bulan[(int) now()->format('n')] . ' ' . now()->format('Y');
+  $levelSaya = $user->hasPermission('procurement.approval.approve')
+    ? \App\Models\AturanApproval::query()->where('status', true)->where(fn ($q) => $q->where('role_id', $user->role_id)->orWhere('user_id', $user->id))->orderBy('level')->get()
+    : collect();
 @endphp
 <!doctype html>
 <html lang="id">
@@ -11,7 +17,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="csrf-token" content="{{ csrf_token() }}">
-  <meta name="theme-color" content="#c8102e">
+  <meta name="theme-color" content="#059669">
   <title>@yield('title', 'Purchasing') — Papyrus</title>
   <link rel="icon" href="{{ asset('assets/images/Papyrus Logo.png') }}" type="image/png">
   <link href="{{ asset('assets/ltr/assets/css/bootstrap.min.css') }}" rel="stylesheet">
@@ -23,13 +29,23 @@
 </head>
 <body class="pp-body">
   <header class="pp-topbar">
-    <a class="pp-brand" href="{{ route('procurement.home') }}">Purchasing<small>Papyrus</small></a>
+    <button type="button" class="pp-iconbtn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#ppLainnya" aria-label="Menu"><i class="bi bi-list"></i></button>
+    <a class="pp-brand" href="{{ route('procurement.home') }}"><b>@yield('title', 'Purchasing')</b><small>{{ $namaBu }} • Periode {{ $periode }}</small></a>
+    <span class="pp-rolechip">{{ $user->role?->nama ?? 'Pengguna' }}</span>
     <a class="pp-iconbtn" href="{{ route('procurement.notifikasi.index') }}" aria-label="Notifikasi">
       <i class="bi bi-bell"></i>
       @if($jumlahNotif > 0)<span class="pp-badge">{{ $jumlahNotif > 99 ? '99+' : $jumlahNotif }}</span>@endif
     </a>
-    <a class="pp-iconbtn" href="{{ route('home') }}" aria-label="Kembali ke POS" title="Kembali ke POS"><i class="bi bi-box-arrow-left"></i></a>
+    @if($user->hasPermission('procurement.pr.create'))
+      <a class="pp-btn" href="{{ route('procurement.pr.create') }}"><i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline"> Buat PR Baru</span></a>
+    @endif
+    <a class="pp-iconbtn d-none d-lg-inline-flex" href="{{ route('home') }}" aria-label="Kembali ke POS" title="Kembali ke POS"><i class="bi bi-box-arrow-left"></i></a>
   </header>
+  <div class="pp-banner">
+    <div><span class="pp-tag">Aktif sebagai: {{ $user->role?->nama ?? 'Pengguna' }}</span>
+      @if($levelSaya->isNotEmpty())Approver Level {{ $levelSaya->pluck('level')->unique()->implode(', ') }}@else Pemohon / pengguna modul Purchasing @endif</div>
+    <div>Persetujuan PR berjenjang sesuai nominal: Level 1 → Level 2 → Level 3.</div>
+  </div>
 
   <aside class="pp-sidebar">
     <a class="{{ $aktif('procurement.home') }}" href="{{ route('procurement.home') }}"><i class="bi bi-house"></i> Beranda</a>
@@ -102,7 +118,7 @@
       var f = e.target, pesan = f.getAttribute('data-konfirmasi');
       if (!pesan || f.dataset.sudahKonfirmasi) { return; }
       e.preventDefault();
-      Swal.fire({ title: pesan, icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal', confirmButtonColor: '#c8102e' })
+      Swal.fire({ title: pesan, icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, lanjutkan', cancelButtonText: 'Batal', confirmButtonColor: '#059669' })
         .then(function (r) { if (r.isConfirmed) { f.dataset.sudahKonfirmasi = '1'; f.submit(); } });
     });
     // Cegah kirim ganda: tombol submit dinonaktifkan setelah diklik.

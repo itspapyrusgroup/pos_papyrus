@@ -26,7 +26,7 @@ class PurchaseOrderController extends Controller
     public function index(Request $request)
     {
         $query = $this->applyCabangScope(PesananPembelian::query()
-            ->with(['pemasok:id,nama', 'perusahaan:id,nama', 'cabang:id,nama'])
+            ->with(['pemasok:id,nama,top_kode', 'perusahaan:id,nama', 'cabang:id,nama', 'items.produk:id,nama'])
             ->latest('id'));
 
         if ($request->filled('q')) {
@@ -41,8 +41,17 @@ class PurchaseOrderController extends Controller
             $query->whereIn('status', [PesananPembelian::DITERBITKAN, PesananPembelian::SEBAGIAN])->whereDate('estimasi_tiba', '<', today());
         }
 
+        $daftar = $query->paginate(15)->withQueryString();
+        $diterima = \Illuminate\Support\Facades\DB::table('penerimaan_barang_item as pi')
+            ->join('pesanan_pembelian_item as i', 'i.id', '=', 'pi.pesanan_pembelian_item_id')
+            ->whereIn('i.pesanan_pembelian_id', $daftar->getCollection()->pluck('id'))
+            ->groupBy('i.pesanan_pembelian_id')
+            ->selectRaw('i.pesanan_pembelian_id as po_id, SUM(pi.qty_terima) as total')
+            ->pluck('total', 'po_id');
+
         return view('procurement.po.index', [
-            'daftar' => $query->paginate(15)->withQueryString(),
+            'daftar' => $daftar,
+            'diterima' => $diterima,
             'jumlahSiapPo' => $this->antreanQuery()->count(),
         ]);
     }

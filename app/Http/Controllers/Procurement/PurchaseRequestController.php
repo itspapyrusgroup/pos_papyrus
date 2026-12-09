@@ -32,7 +32,7 @@ class PurchaseRequestController extends Controller
         $user = $request->user();
         $query = PermintaanBarang::query()
             ->visibleTo($user)
-            ->with(['cabang', 'pembuat', 'perusahaan', 'departemen'])
+            ->with(['cabang', 'pembuat', 'perusahaan', 'departemen', 'kategoriBudget', 'items.produk', 'approvals'])
             ->latest('id');
 
         if ($request->filled('q')) {
@@ -52,8 +52,12 @@ class PurchaseRequestController extends Controller
             $query->where('dibuat_oleh', $user->id);
         }
 
+        $daftar = $query->paginate(15)->withQueryString();
+        $tugas = $daftar->getCollection()->mapWithKeys(fn ($pr) => [$pr->id => $this->approval->tugasUntuk($pr, $user)]);
+
         return view('procurement.pr.index', [
-            'daftar' => $query->paginate(15)->withQueryString(),
+            'daftar' => $daftar,
+            'tugas' => $tugas,
             'cabangList' => $this->accessibleCabangQuery()->get(['id', 'nama']),
         ]);
     }

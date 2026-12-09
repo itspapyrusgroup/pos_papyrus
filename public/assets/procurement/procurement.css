@@ -1,20 +1,22 @@
 /* Modul Purchasing — mobile-first. Ubah warna/ukuran lewat design token di :root. */
 :root {
-  --pp-accent: #c8102e;        /* aksen mengikuti header Papyrus POS */
-  --pp-accent-dark: #9d0c24;
-  --pp-accent-soft: #fdecef;
-  --pp-ink: #1f2430;
-  --pp-muted: #6b7280;
-  --pp-line: #e5e7eb;
-  --pp-bg: #f4f5f7;
+  --pp-accent: #059669;        /* hijau emerald sesuai referensi UI */
+  --pp-accent-dark: #047857;
+  --pp-accent-soft: #ecfdf5;
+  --pp-navy: #0f172a;
+  --pp-ink: #111827;
+  --pp-muted: #64748b;
+  --pp-line: #e2e8f0;
+  --pp-chip: #eef2f6;
+  --pp-bg: #f8fafc;
   --pp-card: #ffffff;
-  --pp-radius: 14px;
-  --pp-radius-sm: 8px;
+  --pp-radius: 16px;
+  --pp-radius-sm: 10px;
   --pp-gap: 14px;
   --pp-touch: 46px;            /* target sentuh minimum */
   --pp-bottomnav-h: 62px;
   --pp-sidebar-w: 248px;
-  --pp-topbar-h: 56px;
+  --pp-topbar-h: 64px;
 }
 
 * { box-sizing: border-box; }
@@ -22,12 +24,18 @@ body.pp-body { background: var(--pp-bg); color: var(--pp-ink); font-family: "Not
 .pp-body a { color: var(--pp-accent); text-decoration: none; }
 
 /* --- Shell --------------------------------------------------------- */
-.pp-topbar { position: sticky; top: 0; z-index: 1030; height: var(--pp-topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 14px; background: var(--pp-accent); color: #fff; }
-.pp-topbar a { color: #fff; }
-.pp-topbar .pp-brand { font-weight: 700; font-size: 1.05rem; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pp-topbar .pp-brand small { font-weight: 400; opacity: .85; margin-left: 6px; }
-.pp-iconbtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; color: #fff; font-size: 1.25rem; }
-.pp-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #fff; color: var(--pp-accent); font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.pp-topbar { position: sticky; top: 0; z-index: 1030; height: var(--pp-topbar-h); display: flex; align-items: center; gap: 10px; padding: 0 14px; background: #fff; color: var(--pp-ink); border-bottom: 1px solid var(--pp-line); }
+.pp-topbar .pp-brand { flex: 1; min-width: 0; color: var(--pp-ink) !important; line-height: 1.2; }
+.pp-topbar .pp-brand b { display: block; font-size: 1.1rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-topbar .pp-brand small { display: block; color: var(--pp-muted); font-size: .76rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pp-iconbtn { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border-radius: 50%; color: var(--pp-ink) !important; font-size: 1.25rem; background: none; border: 0; flex: none; }
+.pp-rolechip { display: none; background: var(--pp-chip); border-radius: 999px; padding: 8px 14px; font-weight: 600; font-size: .85rem; white-space: nowrap; }
+@media (min-width: 768px) { .pp-rolechip { display: inline-block; } }
+.pp-topbar .pp-btn { min-height: 42px; padding: 0 14px; white-space: nowrap; }
+.pp-badge { position: absolute; top: 2px; right: 0; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pp-accent); color: #fff; font-size: .7rem; font-weight: 700; line-height: 18px; text-align: center; }
+.pp-banner { background: var(--pp-navy); color: #cbd5e1; padding: 12px 18px; font-size: .88rem; }
+.pp-banner .pp-tag { display: inline-block; background: #ede9fe; color: #6d28d9; border-radius: 999px; padding: 3px 12px; font-weight: 700; margin-right: 8px; }
+.pp-banner div + div { color: #94a3b8; margin-top: 4px; }
 
 .pp-sidebar { display: none; }
 .pp-main { padding: 14px 14px calc(var(--pp-bottomnav-h) + 90px); max-width: 1100px; margin: 0 auto; }
@@ -36,14 +44,14 @@ body.pp-body { background: var(--pp-bg); color: var(--pp-ink); font-family: "Not
 .pp-bottomnav a, .pp-bottomnav button { flex: 1; position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border: 0; background: none; color: var(--pp-muted); font-size: .7rem; min-height: var(--pp-touch); }
 .pp-bottomnav i { font-size: 1.3rem; }
 .pp-bottomnav .active { color: var(--pp-accent); font-weight: 600; }
-.pp-bottomnav .pp-badge { top: 4px; right: calc(50% - 24px); background: var(--pp-accent); color: #fff; }
+.pp-bottomnav .pp-badge { top: 4px; right: calc(50% - 24px); }
 
 @media (min-width: 992px) {
   .pp-sidebar { display: block; position: fixed; top: var(--pp-topbar-h); bottom: 0; left: 0; width: var(--pp-sidebar-w); background: #fff; border-right: 1px solid var(--pp-line); padding: 14px 10px; overflow-y: auto; }
   .pp-sidebar a { display: flex; align-items: center; gap: 10px; padding: 11px 14px; border-radius: var(--pp-radius-sm); color: var(--pp-ink); margin-bottom: 4px; }
   .pp-sidebar a:hover { background: var(--pp-bg); }
   .pp-sidebar a.active { background: var(--pp-accent-soft); color: var(--pp-accent); font-weight: 600; }
-  .pp-sidebar .pp-badge { position: static; margin-left: auto; background: var(--pp-accent); color: #fff; }
+  .pp-sidebar .pp-badge { position: static; margin-left: auto; }
   .pp-sidebar hr { margin: 10px 4px; border-color: var(--pp-line); }
   .pp-main { margin-left: var(--pp-sidebar-w); max-width: none; padding: 22px 28px 40px; }
   .pp-main > .pp-inner { max-width: 1100px; margin: 0 auto; }
@@ -52,7 +60,7 @@ body.pp-body { background: var(--pp-bg); color: var(--pp-ink); font-family: "Not
 
 /* --- Komponen ------------------------------------------------------ */
 .pp-title { font-size: 1.25rem; font-weight: 700; margin: 4px 0 12px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.pp-card { background: var(--pp-card); border: 1px solid var(--pp-line); border-radius: var(--pp-radius); padding: 14px; margin-bottom: var(--pp-gap); }
+.pp-card { background: var(--pp-card); border: 1px solid var(--pp-line); border-radius: var(--pp-radius); padding: 18px; margin-bottom: var(--pp-gap); }
 .pp-card h2, .pp-card h3 { font-size: 1rem; font-weight: 700; margin: 0 0 10px; }
 .pp-muted { color: var(--pp-muted); font-size: .85rem; }
 .pp-grid { display: grid; gap: var(--pp-gap); grid-template-columns: 1fr; }
@@ -121,3 +129,31 @@ body.pp-body { background: var(--pp-bg); color: var(--pp-ink); font-family: "Not
 .select2-container .select2-selection--single { min-height: var(--pp-touch); display: flex; align-items: center; }
 .select2-container--default .select2-selection--single .select2-selection__arrow { height: var(--pp-touch); }
 @media (max-width: 991px) { .select2-container--open .select2-dropdown { z-index: 2000; } }
+
+
+/* --- Gaya referensi UI: chip filter, KPI, kartu daftar ---------------- */
+.pp-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.pp-body .pp-chip { display: inline-block; padding: 9px 16px; border-radius: 999px; background: var(--pp-chip); color: #334155; font-weight: 600; font-size: .86rem; }
+.pp-body .pp-chip.active { background: var(--pp-navy); color: #fff; }
+.pp-tag { display: inline-block; padding: 3px 10px; border-radius: 8px; background: var(--pp-chip); color: #334155; font-size: .78rem; font-weight: 600; }
+.pp-tag-hijau { background: #d1fae5; color: #065f46; }
+.pp-itemchip { display: inline-block; border: 1px solid var(--pp-line); border-radius: 10px; padding: 7px 12px; font-size: .82rem; margin: 0 6px 6px 0; background: #fff; }
+.pp-lv { display: inline-block; padding: 3px 9px; border-radius: 8px; font-size: .75rem; font-weight: 700; margin-right: 5px; background: var(--pp-chip); color: #64748b; }
+.pp-lv-ok { background: #d1fae5; color: #065f46; }
+.pp-lv-wait { background: #fef3c7; color: #92400e; border: 1px solid #fbbf24; }
+.pp-lv-bad { background: #fee2e2; color: #b91c1c; }
+.pp-body .pp-btn.pp-amber { background: #fbbf24; border-color: #fbbf24; color: #1f2937; border-radius: 999px; }
+.pp-kpi { display: flex; justify-content: space-between; align-items: flex-start; }
+.pp-kpi .judul { font-size: .74rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--pp-muted); }
+.pp-kpi .nilai { font-size: 1.7rem; font-weight: 800; margin: 14px 0 4px; }
+.pp-kpi .ikon { width: 44px; height: 44px; border-radius: 12px; display: flex; align-items: center; justify-content: center; font-size: 1.25rem; background: #d1fae5; color: #059669; }
+.pp-kpi .ikon.kuning { background: #fef3c7; color: #d97706; } .pp-kpi .ikon.biru { background: #dbeafe; color: #2563eb; }
+.pp-progress { height: 8px; background: var(--pp-chip); border-radius: 999px; overflow: hidden; }
+.pp-progress > span { display: block; height: 100%; background: #10b981; border-radius: 999px; }
+.pp-card-vendor { border-radius: var(--pp-radius); }
+.pp-card-vendor .pp-info { display: flex; gap: 10px; align-items: flex-start; color: #475569; margin-top: 8px; }
+.pp-card-vendor .pp-info i { color: #94a3b8; }
+.pp-card-vendor .pp-foot { border-top: 1px solid var(--pp-line); margin-top: 14px; padding-top: 12px; display: flex; justify-content: space-between; align-items: center; }
+.pp-rating { background: #fffbeb; color: #b45309; border-radius: 8px; padding: 3px 10px; font-weight: 700; font-size: .85rem; }
+.pp-rating i { color: #f59e0b; }
+.pp-title small { font-weight: 400; color: var(--pp-muted); font-size: .85rem; }

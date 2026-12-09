@@ -2,11 +2,15 @@
 @section('title', 'Beranda')
 
 @section('content')
-  <div class="pp-title">Halo, {{ auth()->user()->name }}</div>
-
-  @if(auth()->user()->hasPermission('procurement.pr.create'))
-    <a href="{{ route('procurement.pr.create') }}" class="pp-btn pp-block mb-3"><i class="bi bi-plus-lg"></i> Buat PR Baru</a>
-  @endif
+  @php $rpj = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.'); @endphp
+  <div class="pp-grid pp-3 mb-3">
+    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">Pengeluaran Bulan Ini</div><div class="nilai">{{ $rpj($kpi['pengeluaran']) }}</div>
+      <div class="pp-muted">Dari PO terbit bulan ini (komitmen)</div></div><div class="ikon"><i class="bi bi-graph-up-arrow"></i></div></div></div>
+    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PR Menunggu Approval</div><div class="nilai">{{ $kpi['pr_menunggu'] }} Dokumen</div>
+      <div class="small" style="color:#b45309">Senilai {{ $rpj($kpi['pr_menunggu_nilai']) }}</div></div><div class="ikon kuning"><i class="bi bi-clock"></i></div></div></div>
+    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PO Aktif / Pengiriman</div><div class="nilai">{{ $kpi['po_aktif'] }} PO Aktif</div>
+      <div class="small" style="color:#2563eb">Total {{ $rpj($kpi['po_aktif_nilai']) }}</div></div><div class="ikon biru"><i class="bi bi-truck"></i></div></div></div>
+  </div>
 
   <div class="pp-grid pp-2">
     @if(auth()->user()->hasPermission('procurement.approval.approve'))
