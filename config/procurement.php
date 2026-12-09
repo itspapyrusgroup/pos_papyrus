@@ -1,0 +1,22 @@
+<?php
+
+return [
+    // Format nomor PO. Token: {YYMMDD}, {URUT} (reset per hari per badan usaha), {KODE} (perusahaan.kode_po, fallback perusahaan.kode).
+    'format_po' => env('PROCUREMENT_FORMAT_PO', '{YYMMDD}/{URUT}/{KODE}'),
+
+    'ppn_persen' => 11,
+
+    // Term of Payment yang tersedia: kode => [label, hari jatuh tempo].
+    'top' => [
+        'CASH' => ['Cash', 0],
+        'COD' => ['COD', 0],
+        'NET7' => ['NET 7', 7],
+        'NET14' => ['NET 14', 14],
+        'NET30' => ['NET 30', 30],
+    ],
+
+    'tipe_vendor' => ['SUPPLIER' => 'Supplier Tetap', 'TOKO_LOKAL' => 'Toko Lokal', 'MARKETPLACE' => 'Marketplace'],
+
+    // Masa berlaku tautan PDF PO yang dibagikan lewat WhatsApp (hari).
+    'tautan_po_hari' => 14,
+];

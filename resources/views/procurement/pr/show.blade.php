@@ -137,6 +137,24 @@
     </ul>
   </div>
 
+  @if($user->hasPermission('procurement.po.manage') && in_array($pr->status, [PR::STATUS_DISETUJUI, PR::STATUS_SEBAGIAN_PO], true))
+    <div class="pp-card d-flex flex-wrap gap-2 align-items-center justify-content-between">
+      <div>Qty sudah di-PO:
+        <b>{{ rtrim(rtrim(number_format($pr->items->sum('qty_po'), 2, ',', '.'), '0'), ',') }}</b> dari
+        {{ rtrim(rtrim(number_format($pr->items->sum(fn ($i) => $i->qtyEfektif()), 2, ',', '.'), '0'), ',') }}</div>
+      <a class="pp-btn" href="{{ route('procurement.po.antrean', ['pr_id' => $pr->id]) }}"><i class="bi bi-arrow-left-right"></i> Bandingkan Vendor &amp; Buat PO</a>
+    </div>
+  @endif
+
+  @if($pr->pesananPembelian->isNotEmpty())
+    <div class="pp-card"><h2>Purchase Order terkait</h2>
+      @foreach($pr->pesananPembelian as $po)
+        <a class="pp-list-item" href="{{ route('procurement.po.show', $po->id) }}"><div class="pp-row"><span class="pp-no">{{ $po->nomor_po }}</span>
+          <span class="pp-status {{ $po::kelasStatus($po->status) }}">{{ $po::labelStatus($po->status) }}</span></div></a>
+      @endforeach
+    </div>
+  @endif
+
   @if($milikSendiri || $user->hasPermission('procurement.pr.create'))
     <div class="d-flex flex-wrap gap-2 mb-5 pb-4">
       @if($milikSendiri && $pr->bisaDiedit())

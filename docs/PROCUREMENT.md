@@ -78,3 +78,26 @@ atau semua PR bila user punya `procurement.pr.read_all`.
   (migrasi lama tidak kompatibel sqlite) sehingga dilewati otomatis di CI. Jalankan lokal:
   `DB_CONNECTION=mysql DB_HOST=... DB_DATABASE=... vendor/bin/pest tests/Feature/ProcurementPrFlowTest.php`
   (memakai `DatabaseTransactions`; jangan arahkan ke database produksi).
+
+## Fase 2 — Vendor, perbandingan harga, Purchase Order
+
+**Alur:** PR `DISETUJUI` → menu *PO → Buat PO dari PR* (antrean baris PR lintas-PR) → *Bandingkan Vendor & Buat PO* → draft PO per
+(vendor, badan usaha) → ubah draft → *Terbitkan* → PDF / WhatsApp → *Revisi* atau *Batalkan*.
+
+- **Vendor** memperluas tabel `pemasok` (tipe, WhatsApp, email, ToP, lead time, rekening, rating manual/otomatis). Tidak ada tabel supplier baru.
+- **Riwayat harga:** `harga_supplier_history` terisi otomatis saat PO terbit (dihapus bila PO dibatalkan) dan di-backfill dari PO lama oleh migrasi.
+- **Reservasi qty:** `permintaan_barang_item.qty_po` mencatat qty yang sudah dialokasikan ke PO (draft + terbit). Satu baris PR tidak bisa
+  dialokasikan melebihi qty disetujui; status PR (`DISETUJUI` / `SEBAGIAN_PO` / `SELESAI_PO`) dihitung ulang dari qty per baris.
+- **Item baru (belum ada di master)** harus ditautkan ke master barang di halaman antrean sebelum bisa masuk PO.
+- **Nomor PO:** `{YYMMDD}/{URUT}/{KODE}` (config `procurement.format_po`). `{URUT}` reset per hari per badan usaha,
+  `{KODE}` = `perusahaan.kode_po`, fallback ke `perusahaan.kode`. **Isi `kode_po` (mis. CKU/CKH/CWW) per badan usaha** sebelum PO pertama.
+- **Status PO** memakai kode lama agar penerimaan/faktur lama tetap jalan: `DRAFT`, `ORDERED` (Diterbitkan), `PARTIAL_RECEIVED`, `RECEIVED`,
+  `CLOSED`, plus `CANCELLED` (baru, wajib alasan). PO terbit tidak bisa diedit; *Revisi* membatalkan PO lama dan membuat draft `-R2`, `-R3`, dst.
+- **WhatsApp:** tombol membuka `wa.me` berisi tautan PDF bertanda tangan (signed URL, kedaluwarsa 14 hari, tanpa login).
+- **PO marketplace:** vendor bertipe Marketplace menghasilkan PO bertipe Marketplace (nama toko wajib, no. pesanan, tautan, bukti bayar privat).
+- **Menu lama:** *Pesanan Pembelian → Tambah* dialihkan ke alur baru; PO dari modul ini tidak bisa diedit/dihapus lewat menu lama.
+
+Permission baru: `procurement.vendor.read|manage`, `procurement.po.read|manage` (role lama dengan `pembelian.pesanan.read/create` mewarisinya
+lewat migrasi; `ProcurementSeeder` memberi akses ke role Purchasing / Manager Purchasing / Owner / Finance).
+
+Migrasi: `2026_12_11_000001_create_procurement_po_and_vendor_tables`, `2026_12_11_000002_add_procurement_po_vendor_permissions`.

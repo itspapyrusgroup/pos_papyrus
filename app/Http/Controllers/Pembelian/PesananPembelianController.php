@@ -53,67 +53,17 @@ class PesananPembelianController extends Controller
 
     public function create()
     {
-        return view('pages.master.pembelian.pesanan.create', $this->formPayload([
-            'nomorPo' => $this->generateNomorPo(),
-        ]));
+        // Pembuatan PO baru dialihkan ke modul Purchasing (PR → perbandingan vendor → PO) agar tidak ada dua alur paralel.
+        if (auth()->user()?->hasPermission('procurement.po.manage')) {
+            return redirect()->route('procurement.po.antrean');
+        }
+
+        return redirect()->route('pembelian.pesanan')->with('error', 'Pembuatan PO baru kini lewat modul Purchasing. Hubungi admin untuk akses.');
     }
 
     public function store(Request $request)
     {
-        $validated = $request->validate([
-            'permintaan_barang_id' => ['nullable', 'exists:permintaan_barang,id'],
-            'pemasok_id' => ['required', 'exists:pemasok,id'],
-            'cabang_id' => ['required', 'exists:cabang,id'],
-            'tanggal_po' => ['required', 'date'],
-            'tanggal_kirim' => ['nullable', 'date'],
-            'catatan' => ['nullable', 'string'],
-            'produk_id' => ['nullable', 'array'],
-            'produk_id.*' => ['nullable', 'exists:produk,id'],
-            'qty' => ['nullable', 'array'],
-            'qty.*' => ['nullable', 'numeric', 'min:0.01'],
-            'harga' => ['nullable', 'array'],
-            'harga.*' => ['nullable', 'numeric', 'min:0'],
-            'harga_jual' => ['nullable', 'array'],
-            'harga_jual.*' => ['nullable', 'numeric', 'min:0'],
-            'update_template_cabang_lain' => ['nullable', 'boolean'],
-            'catatan_item' => ['nullable', 'array'],
-            'catatan_item.*' => ['nullable', 'string'],
-        ]);
-
-        $this->ensureCabangAccessible((int) $validated['cabang_id']);
-
-        DB::transaction(function () use ($validated) {
-            $po = PesananPembelian::query()->create([
-                'nomor_po' => $this->generateNomorPo(),
-                'permintaan_barang_id' => $validated['permintaan_barang_id'] ?? null,
-                'pemasok_id' => $validated['pemasok_id'],
-                'cabang_id' => $validated['cabang_id'],
-                'tanggal_po' => $validated['tanggal_po'],
-                'tanggal_kirim' => $validated['tanggal_kirim'] ?? null,
-                'status' => 'ORDERED',
-                'dibuat_oleh' => auth()->id(),
-                'catatan' => $validated['catatan'] ?? null,
-            ]);
-
-            $items = $this->resolveItems($validated);
-            foreach ($items as $item) {
-                $po->items()->create($item);
-                $this->syncHargaJualCabang(
-                    (int) $po->cabang_id,
-                    (int) $item['produk_id'],
-                    (float) $item['harga_jual'],
-                    (bool) ($validated['update_template_cabang_lain'] ?? false)
-                );
-            }
-
-            if ($po->permintaan_barang_id) {
-                PermintaanBarang::query()
-                    ->where('id', $po->permintaan_barang_id)
-                    ->update(['status' => PermintaanBarang::STATUS_SELESAI_PO]);
-            }
-        });
-
-        return redirect()->route('pembelian.pesanan')->with('success', 'Pesanan pembelian berhasil dibuat.');
+        return redirect()->route('pembelian.pesanan')->with('error', 'PO baru dibuat lewat modul Purchasing (Buat PO dari PR).');
     }
 
     public function permintaanOptions(Request $request): JsonResponse
@@ -495,6 +445,11 @@ class PesananPembelianController extends Controller
 
     private function canModify(PesananPembelian $pesananPembelian): bool
     {
+        // PO dari modul Purchasing dikelola lewat modul itu (reservasi qty PR, versi, pembatalan).
+        if ($pesananPembelian->perusahaan_id) {
+            return false;
+        }
+
         if ($pesananPembelian->status === 'CLOSED') {
             return false;
         }

@@ -45,6 +45,8 @@ use App\Http\Controllers\Procurement\ApprovalController;
 use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
 use App\Http\Controllers\Procurement\NotifikasiController;
 use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
+use App\Http\Controllers\Procurement\PurchaseOrderController;
+use App\Http\Controllers\Procurement\VendorController;
 use App\Http\Controllers\Procurement\PurchaseRequestController;
 use App\Http\Controllers\Persediaan\BarangJasaController;
 use App\Http\Controllers\Persediaan\GolonganController;
@@ -65,6 +67,10 @@ use App\Http\Controllers\TransaksiPenjualanController;
 use Illuminate\Support\Facades\Route;
 
 // Halaman fallback offline untuk Service Worker (tidak perlu auth)
+// Tautan PDF PO untuk vendor (WhatsApp): tanpa login, wajib signed URL & kedaluwarsa otomatis.
+Route::get('/po-publik/{pesananPembelian}/pdf', [PurchaseOrderController::class, 'pdfPublik'])
+    ->middleware('signed')->name('po.pdf-publik');
+
 Route::get('/offline', function () {
     return view('offline');
 })->name('offline');
@@ -322,6 +328,26 @@ Route::middleware('auth')->group(function () {
             Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
             Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'bacaSemua'])->name('notifikasi.baca-semua');
             Route::post('/notifikasi/{id}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
+
+            Route::get('/vendor', [VendorController::class, 'index'])->name('vendor.index');
+            Route::post('/vendor', [VendorController::class, 'store'])->name('vendor.store');
+            Route::get('/vendor/{pemasok}', [VendorController::class, 'show'])->name('vendor.show');
+            Route::put('/vendor/{pemasok}', [VendorController::class, 'update'])->name('vendor.update');
+
+            Route::get('/po', [PurchaseOrderController::class, 'index'])->name('po.index');
+            Route::get('/po/antrean', [PurchaseOrderController::class, 'antrean'])->name('po.antrean');
+            Route::get('/po/bandingkan', [PurchaseOrderController::class, 'bandingkan'])->name('po.bandingkan');
+            Route::get('/po/produk-cari', [PurchaseOrderController::class, 'produkCari'])->name('po.produk-cari');
+            Route::post('/po/tautkan', [PurchaseOrderController::class, 'tautkan'])->name('po.tautkan');
+            Route::post('/po', [PurchaseOrderController::class, 'store'])->name('po.store');
+            Route::get('/po/{pesananPembelian}', [PurchaseOrderController::class, 'show'])->name('po.show');
+            Route::get('/po/{pesananPembelian}/ubah', [PurchaseOrderController::class, 'edit'])->name('po.edit');
+            Route::put('/po/{pesananPembelian}', [PurchaseOrderController::class, 'update'])->name('po.update');
+            Route::post('/po/{pesananPembelian}/terbitkan', [PurchaseOrderController::class, 'terbitkan'])->name('po.terbitkan');
+            Route::post('/po/{pesananPembelian}/batalkan', [PurchaseOrderController::class, 'batalkan'])->name('po.batalkan');
+            Route::post('/po/{pesananPembelian}/revisi', [PurchaseOrderController::class, 'revisi'])->name('po.revisi');
+            Route::get('/po/{pesananPembelian}/pdf', [PurchaseOrderController::class, 'pdf'])->name('po.pdf');
+            Route::get('/po/{pesananPembelian}/bukti', [PurchaseOrderController::class, 'bukti'])->name('po.bukti');
 
             Route::get('/pengaturan', [ProcurementPengaturanController::class, 'index'])->name('pengaturan.index');
             Route::post('/pengaturan/departemen', [ProcurementPengaturanController::class, 'simpanDepartemen'])->name('pengaturan.departemen.store');

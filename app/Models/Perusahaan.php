@@ -13,6 +13,7 @@ class Perusahaan extends Model
     protected $fillable = [
         'id',
         'kode',
+        'kode_po',
         'nama',
         'npwp',
         'alamat',
@@ -38,6 +39,12 @@ class Perusahaan extends Model
         }
 
         return 'C' . str_pad($nextNumber, 3, '0', STR_PAD_LEFT);
+    }
+
+    /** Kode yang dipakai pada nomor PO (mis. CKU). */
+    public function kodeUntukPo(): string
+    {
+        return $this->kode_po ?: (string) $this->kode;
     }
 
     public function cabangs()

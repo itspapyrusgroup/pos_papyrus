@@ -26,11 +26,14 @@ class ProcurementSeeder extends Seeder
             'Supervisor' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
                 'procurement.approval.read', 'procurement.approval.approve'],
             'Manager Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update',
-                'procurement.pr.cancel', 'procurement.approval.read', 'procurement.approval.approve'],
-            'Owner' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.approval.read', 'procurement.approval.approve'],
-            'Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel'],
+                'procurement.pr.cancel', 'procurement.approval.read', 'procurement.approval.approve',
+                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage'],
+            'Owner' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.approval.read', 'procurement.approval.approve',
+                'procurement.vendor.read', 'procurement.po.read'],
+            'Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
+                'procurement.vendor.read', 'procurement.vendor.manage', 'procurement.po.read', 'procurement.po.manage'],
             'Inventory' => ['procurement.access', 'procurement.pr.read'],
-            'Finance' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all'],
+            'Finance' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.vendor.read', 'procurement.po.read'],
         ];
 
         $roles = [];
