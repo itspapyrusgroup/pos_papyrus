@@ -1,0 +1,427 @@
+<?php
+
+namespace App\Http\Controllers\Procurement;
+
+use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
+use App\Models\Departemen;
+use App\Models\KategoriBudget;
+use App\Models\Lampiran;
+use App\Models\Pemasok;
+use App\Models\PermintaanBarang;
+use App\Models\Perusahaan;
+use App\Models\Produk;
+use App\Services\Procurement\ApprovalService;
+use App\Services\Procurement\NomorDokumenService;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
+
+class PurchaseRequestController extends Controller
+{
+    private const MIMES_LAMPIRAN = 'jpg,jpeg,png,pdf,doc,docx,xls,xlsx';
+
+    public function __construct(private ApprovalService $approval, private NomorDokumenService $nomor)
+    {
+    }
+
+    public function index(Request $request)
+    {
+        $user = $request->user();
+        $query = PermintaanBarang::query()
+            ->visibleTo($user)
+            ->with(['cabang', 'pembuat', 'perusahaan', 'departemen'])
+            ->latest('id');
+
+        if ($request->filled('q')) {
+            $cari = '%' . $request->input('q') . '%';
+            $query->where(fn ($w) => $w->where('nomor_permintaan', 'like', $cari)->orWhere('catatan', 'like', $cari));
+        }
+        if ($request->filled('status')) {
+            $status = $request->input('status');
+            $status === 'MENUNGGU'
+                ? $query->where('status', 'like', PermintaanBarang::STATUS_MENUNGGU_PREFIX . '%')
+                : $query->where('status', $status);
+        }
+        if ($request->filled('cabang_id')) {
+            $query->where('cabang_id', (int) $request->input('cabang_id'));
+        }
+        if ($request->boolean('milik_saya')) {
+            $query->where('dibuat_oleh', $user->id);
+        }
+
+        return view('procurement.pr.index', [
+            'daftar' => $query->paginate(15)->withQueryString(),
+            'cabangList' => $this->accessibleCabangQuery()->get(['id', 'nama']),
+        ]);
+    }
+
+    public function create(Request $request)
+    {
+        return view('procurement.pr.form', $this->dataForm(new PermintaanBarang([
+            'tanggal_permintaan' => now(),
+            'prioritas' => 'NORMAL',
+        ])));
+    }
+
+    public function store(Request $request)
+    {
+        $data = $this->validasi($request);
+
+        $pr = DB::transaction(function () use ($data, $request) {
+            $pr = PermintaanBarang::query()->create([
+                'nomor_permintaan' => $this->nomor->nomorPr(),
+                'tanggal_permintaan' => now()->toDateString(),
+                'status' => PermintaanBarang::STATUS_DRAFT,
+                'dibuat_oleh' => $request->user()->id,
+            ] + $this->kolomHeader($data));
+
+            $this->simpanItem($pr, $data);
+            $this->simpanLampiran($pr, $request);
+            AuditLog::catat($pr, 'buat', null, ['status' => $pr->status, 'total' => (float) $pr->total_estimasi]);
+
+            return $pr;
+        });
+
+        return $this->lanjutSetelahSimpan($request, $pr, 'PR berhasil dibuat.');
+    }
+
+    public function show(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        $pr->load(['items.produk', 'items.pemasokUsulan', 'cabang', 'perusahaan', 'departemen', 'kategoriBudget', 'pembuat', 'lampiran']);
+
+        $riwayat = $pr->approvals()->with(['role', 'penugasan', 'approver'])->orderBy('siklus')->orderBy('level')->get();
+        $audit = $pr->auditLog()->with('user')->orderBy('id')->get();
+
+        return view('procurement.pr.show', [
+            'pr' => $pr,
+            'riwayat' => $riwayat,
+            'hargaTerakhir' => $this->hargaTerakhir($pr->items->pluck('produk_id')->filter()->all()),
+            'audit' => $audit,
+            'tugas' => $this->approval->tugasUntuk($pr, $request->user()),
+            'milikSendiri' => $this->boleh($request, $pr),
+            'jalur' => $this->approval->jalur($pr->hitungTotalEstimasi(), $pr->perusahaan_id, $pr->kategori_budget_id),
+        ]);
+    }
+
+    public function edit(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        $this->pastikanBisaDiedit($request, $pr);
+        $pr->load(['items.produk', 'lampiran']);
+
+        return view('procurement.pr.form', $this->dataForm($pr));
+    }
+
+    public function update(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        $this->pastikanBisaDiedit($request, $pr);
+        $data = $this->validasi($request);
+
+        DB::transaction(function () use ($pr, $data, $request) {
+            $sebelum = ['total' => (float) $pr->total_estimasi, 'item' => $pr->items()->count()];
+            $pr->update($this->kolomHeader($data));
+            $pr->items()->delete();
+            $this->simpanItem($pr, $data);
+
+            foreach (Lampiran::query()->whereIn('id', (array) $request->input('hapus_lampiran', []))
+                         ->where('lampiranable_type', $pr->getTable())->where('lampiranable_id', $pr->id)->get() as $l) {
+                Storage::disk('local')->delete($l->path);
+                $l->delete();
+            }
+            $this->simpanLampiran($pr, $request);
+
+            AuditLog::catat($pr, 'ubah', $sebelum, ['total' => (float) $pr->fresh()->total_estimasi, 'item' => $pr->items()->count()]);
+        });
+
+        return $this->lanjutSetelahSimpan($request, $pr, 'PR berhasil diperbarui.');
+    }
+
+    public function ajukan(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        abort_unless($this->boleh($request, $pr), 403, 'Hanya pemohon yang dapat mengajukan PR ini.');
+
+        $this->approval->ajukan($pr, $request->user());
+
+        return redirect()->route('procurement.pr.show', $pr->id)->with('success', 'PR diajukan dan menunggu persetujuan.');
+    }
+
+    public function batalkan(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        abort_unless($this->boleh($request, $pr), 403, 'Hanya pemohon yang dapat membatalkan PR ini.');
+
+        $this->approval->batalkan($pr, $request->user(), $request->input('alasan'));
+
+        return redirect()->route('procurement.pr.index')->with('success', 'PR dibatalkan.');
+    }
+
+    public function duplikat(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $asal = $this->muatLihat($permintaanBarang)->load('items');
+
+        $baru = DB::transaction(function () use ($asal, $request) {
+            $baru = PermintaanBarang::query()->create([
+                'nomor_permintaan' => $this->nomor->nomorPr(),
+                'cabang_id' => $asal->cabang_id,
+                'perusahaan_id' => $asal->perusahaan_id,
+                'departemen_id' => $asal->departemen_id,
+                'kategori_budget_id' => $asal->kategori_budget_id,
+                'tanggal_permintaan' => now()->toDateString(),
+                'prioritas' => $asal->prioritas,
+                'catatan' => $asal->catatan,
+                'status' => PermintaanBarang::STATUS_DRAFT,
+                'dibuat_oleh' => $request->user()->id,
+            ]);
+
+            foreach ($asal->items as $item) {
+                $baru->items()->create($item->only([
+                    'produk_id', 'is_item_baru', 'nama_bebas', 'satuan', 'qty', 'harga_estimasi', 'subtotal', 'catatan', 'pemasok_usulan_id',
+                ]));
+            }
+            $baru->update(['total_estimasi' => $baru->load('items')->hitungTotalEstimasi()]);
+            AuditLog::catat($baru, 'duplikat', null, ['dari' => $asal->nomor_permintaan]);
+
+            return $baru;
+        });
+
+        return redirect()->route('procurement.pr.edit', $baru->id)->with('success', 'PR diduplikat sebagai draft baru. Periksa lalu ajukan.');
+    }
+
+    public function unduhLampiran(Request $request, Lampiran $lampiran)
+    {
+        abort_unless($lampiran->lampiranable_type === 'permintaan_barang', 404);
+        $this->muatLihat(PermintaanBarang::query()->findOrFail($lampiran->lampiranable_id));
+        abort_unless(Storage::disk('local')->exists($lampiran->path), 404);
+
+        return Storage::disk('local')->download($lampiran->path, $lampiran->nama_asli);
+    }
+
+    /** Pencarian barang untuk dropdown (kode, nama, satuan, harga beli terakhir). */
+    public function produkCari(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+
+        $produk = Produk::query()
+            ->with('satuan')
+            ->where('status', true)
+            ->whereHas('kategoriProduk', fn ($k) => $k->where('tipe', 'BARANG'))
+            ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('nama', 'like', "%{$q}%")->orWhere('kode', 'like', "%{$q}%")))
+            ->orderBy('nama')
+            ->limit(20)
+            ->get();
+
+        $harga = $this->hargaTerakhir($produk->pluck('id')->all());
+
+        return response()->json(['results' => $produk->map(fn (Produk $p) => [
+            'id' => $p->id,
+            'text' => $p->kode . ' - ' . $p->nama,
+            'satuan' => $p->satuan?->nama,
+            'harga' => (float) ($harga[$p->id] ?? $p->harga_default ?? 0),
+        ])->values()]);
+    }
+
+    /** Jalur approval real-time untuk form PR. */
+    public function jalur(Request $request): JsonResponse
+    {
+        $total = (float) $request->query('total', 0);
+        $jalur = $this->approval->jalur(
+            $total,
+            $request->filled('perusahaan_id') ? (int) $request->query('perusahaan_id') : null,
+            $request->filled('kategori_budget_id') ? (int) $request->query('kategori_budget_id') : null,
+        );
+
+        return response()->json([
+            'ringkas' => $this->approval->ringkasJalur($jalur),
+            'level' => $jalur->map(fn ($a) => ['level' => $a->level, 'approver' => $a->labelApprover()])->values(),
+        ]);
+    }
+
+    // ------------------------------------------------------------------
+
+    private function dataForm(PermintaanBarang $pr): array
+    {
+        $cabang = $this->accessibleCabangQuery()->get(['id', 'nama', 'perusahaan_id']);
+
+        return [
+            'pr' => $pr,
+            'cabangList' => $cabang,
+            'perusahaanList' => Perusahaan::query()->where('status', true)->orderBy('nama')->get(['id', 'kode', 'nama']),
+            'departemenList' => Departemen::query()->where('status', true)->orderBy('nama')->get(),
+            'kategoriList' => KategoriBudget::query()->where('status', true)->orderBy('nama')->get(),
+            'pemasokList' => Pemasok::query()->where('status', true)->orderBy('nama')->get(['id', 'nama']),
+        ];
+    }
+
+    private function validasi(Request $request): array
+    {
+        $data = $request->validate([
+            'cabang_id' => ['required', 'exists:cabang,id'],
+            'perusahaan_id' => ['required', 'exists:perusahaan,id'],
+            'departemen_id' => ['required', 'exists:departemen,id'],
+            'kategori_budget_id' => ['required', 'exists:kategori_budget,id'],
+            'tanggal_dibutuhkan' => ['nullable', 'date', 'after_or_equal:today'],
+            'prioritas' => ['required', 'in:NORMAL,URGENT,KRITIS'],
+            'catatan' => ['nullable', 'string', 'max:2000'],
+            'produk_id' => ['required', 'array', 'min:1'],
+            'produk_id.*' => ['nullable', 'exists:produk,id'],
+            'nama_bebas' => ['nullable', 'array'],
+            'nama_bebas.*' => ['nullable', 'string', 'max:150'],
+            'satuan' => ['nullable', 'array'],
+            'satuan.*' => ['nullable', 'string', 'max:30'],
+            'qty' => ['required', 'array', 'min:1'],
+            'qty.*' => ['required', 'numeric', 'min:0.01', 'max:999999'],
+            'harga_estimasi' => ['nullable', 'array'],
+            'harga_estimasi.*' => ['nullable', 'numeric', 'min:0', 'max:99999999999'],
+            'pemasok_usulan_id' => ['nullable', 'array'],
+            'pemasok_usulan_id.*' => ['nullable', 'exists:pemasok,id'],
+            'catatan_item' => ['nullable', 'array'],
+            'catatan_item.*' => ['nullable', 'string', 'max:500'],
+            'lampiran' => ['nullable', 'array', 'max:5'],
+            'lampiran.*' => ['file', 'mimes:' . self::MIMES_LAMPIRAN, 'max:5120'],
+        ], [
+            'produk_id.required' => 'Tambahkan minimal satu barang.',
+            'lampiran.*.mimes' => 'Lampiran harus berupa gambar, PDF, Word, atau Excel.',
+            'lampiran.*.max' => 'Ukuran tiap lampiran maksimal 5 MB.',
+        ]);
+
+        $this->ensureCabangAccessible((int) $data['cabang_id']);
+
+        foreach ($data['qty'] as $i => $qty) {
+            $punyaMaster = !empty($data['produk_id'][$i] ?? null);
+            $nama = trim((string) ($data['nama_bebas'][$i] ?? ''));
+            if (!$punyaMaster && $nama === '') {
+                throw ValidationException::withMessages(['produk_id' => ['Baris ' . ($i + 1) . ': pilih barang dari master atau isi nama barang baru.']]);
+            }
+            if (!$punyaMaster && trim((string) ($data['satuan'][$i] ?? '')) === '') {
+                throw ValidationException::withMessages(['satuan' => ['Baris ' . ($i + 1) . ': satuan wajib diisi untuk barang baru.']]);
+            }
+        }
+
+        return $data;
+    }
+
+    private function kolomHeader(array $data): array
+    {
+        return [
+            'cabang_id' => $data['cabang_id'],
+            'perusahaan_id' => $data['perusahaan_id'],
+            'departemen_id' => $data['departemen_id'],
+            'kategori_budget_id' => $data['kategori_budget_id'],
+            'tanggal_dibutuhkan' => $data['tanggal_dibutuhkan'] ?? null,
+            'prioritas' => $data['prioritas'],
+            'catatan' => $data['catatan'] ?? null,
+        ];
+    }
+
+    private function simpanItem(PermintaanBarang $pr, array $data): void
+    {
+        $produkIds = array_filter($data['produk_id']);
+        $produk = Produk::query()->with('satuan')->whereIn('id', $produkIds)->get()->keyBy('id');
+        $total = 0;
+
+        foreach ($data['qty'] as $i => $qty) {
+            $produkId = $data['produk_id'][$i] ?? null;
+            $harga = (float) ($data['harga_estimasi'][$i] ?? 0);
+            $subtotal = round((float) $qty * $harga, 2);
+            $total += $subtotal;
+
+            $pr->items()->create([
+                'produk_id' => $produkId ?: null,
+                'is_item_baru' => !$produkId,
+                'nama_bebas' => $produkId ? null : trim($data['nama_bebas'][$i]),
+                'satuan' => $produkId ? ($produk[$produkId]->satuan?->nama) : trim($data['satuan'][$i]),
+                'qty' => $qty,
+                'harga_estimasi' => $harga,
+                'subtotal' => $subtotal,
+                'pemasok_usulan_id' => ($data['pemasok_usulan_id'][$i] ?? null) ?: null,
+                'catatan' => $data['catatan_item'][$i] ?? null,
+            ]);
+        }
+
+        $pr->update(['total_estimasi' => $total]);
+    }
+
+    private function simpanLampiran(PermintaanBarang $pr, Request $request): void
+    {
+        foreach ((array) $request->file('lampiran', []) as $file) {
+            $path = $file->store("procurement/pr/{$pr->id}", 'local');
+            $pr->lampiran()->create([
+                'lampiranable_type' => $pr->getTable(),
+                'jenis' => 'pr',
+                'nama_asli' => $file->getClientOriginalName(),
+                'path' => $path,
+                'mime' => $file->getClientMimeType(),
+                'ukuran' => $file->getSize(),
+                'diunggah_oleh' => $request->user()->id,
+            ]);
+        }
+    }
+
+    private function lanjutSetelahSimpan(Request $request, PermintaanBarang $pr, string $pesan)
+    {
+        if ($request->input('aksi') !== 'ajukan') {
+            return redirect()->route('procurement.pr.show', $pr->id)->with('success', $pesan);
+        }
+
+        try {
+            $this->approval->ajukan($pr, $request->user());
+        } catch (ValidationException $e) {
+            // Draft sudah tersimpan; tampilkan alasan gagal ajukan di halaman ubah.
+            return redirect()->route('procurement.pr.edit', $pr->id)
+                ->with('success', 'PR tersimpan sebagai draft.')
+                ->withErrors($e->errors());
+        }
+
+        return redirect()->route('procurement.pr.show', $pr->id)->with('success', 'PR diajukan dan menunggu persetujuan.');
+    }
+
+    private function muatLihat(PermintaanBarang $pr): PermintaanBarang
+    {
+        abort_unless(
+            PermintaanBarang::query()->visibleTo(auth()->user())->whereKey($pr->id)->exists(),
+            403,
+            'Anda tidak memiliki akses ke PR ini.'
+        );
+
+        return $pr;
+    }
+
+    /** Pemohon (atau Super Admin) pemilik PR. */
+    private function boleh(Request $request, PermintaanBarang $pr): bool
+    {
+        $user = $request->user();
+
+        return $user->isSuperAdmin() || (int) $pr->dibuat_oleh === (int) $user->id;
+    }
+
+    private function pastikanBisaDiedit(Request $request, PermintaanBarang $pr): void
+    {
+        abort_unless($this->boleh($request, $pr), 403, 'Hanya pemohon yang dapat mengubah PR ini.');
+        abort_unless($pr->bisaDiedit(), 403, 'PR dengan status ini tidak dapat diubah.');
+    }
+
+    /** @return array<int,float> produk_id => harga beli terakhir dari PO */
+    private function hargaTerakhir(array $produkIds): array
+    {
+        if (empty($produkIds)) {
+            return [];
+        }
+
+        return DB::table('pesanan_pembelian_item as i')
+            ->join('pesanan_pembelian as p', 'p.id', '=', 'i.pesanan_pembelian_id')
+            ->whereIn('i.produk_id', $produkIds)
+            ->where('i.harga', '>', 0)
+            ->orderByDesc('p.tanggal_po')->orderByDesc('i.id')
+            ->get(['i.produk_id', 'i.harga'])
+            ->unique('produk_id')
+            ->pluck('harga', 'produk_id')
+            ->map(fn ($h) => (float) $h)
+            ->all();
+    }
+}

@@ -451,6 +451,15 @@
           </li>
         @endif
 
+        @if($canRoute('procurement.access', 'procurement.home'))
+          <li class="{{ request()->is('procurement*') ? 'mm-active' : '' }}">
+            <a href="{{ route('procurement.home') }}">
+              <div class="parent-icon"><i class="bi bi-bag-check"></i></div>
+              <div class="menu-title">Purchasing</div>
+            </a>
+          </li>
+        @endif
+
         @if($showPembelian)
           <li class="{{ request()->is('pembelian*') ? 'mm-active' : '' }}">
             <a class="has-arrow" href="javascript:;">

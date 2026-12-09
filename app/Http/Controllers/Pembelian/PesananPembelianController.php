@@ -109,7 +109,7 @@ class PesananPembelianController extends Controller
             if ($po->permintaan_barang_id) {
                 PermintaanBarang::query()
                     ->where('id', $po->permintaan_barang_id)
-                    ->update(['status' => 'PROCESSED']);
+                    ->update(['status' => PermintaanBarang::STATUS_SELESAI_PO]);
             }
         });
 
@@ -161,10 +161,10 @@ class PesananPembelianController extends Controller
         return response()->json([
             'id' => (int) $permintaanBarang->id,
             'text' => $this->formatPermintaanLabel($permintaanBarang),
-            'items' => $permintaanBarang->items->map(function ($item) {
+            'items' => $permintaanBarang->items->filter(fn ($i) => $i->produk_id && $i->qtyEfektif() > 0)->map(function ($item) {
                 return [
                     'produk_id' => (int) $item->produk_id,
-                    'qty' => (float) $item->qty,
+                    'qty' => $item->qtyEfektif(),
                     'catatan' => $item->catatan,
                 ];
             })->values()->all(),
@@ -242,12 +242,12 @@ class PesananPembelianController extends Controller
 
             if ($oldPermintaanId && $oldPermintaanId !== $pesananPembelian->permintaan_barang_id) {
                 if (!PesananPembelian::query()->where('permintaan_barang_id', $oldPermintaanId)->exists()) {
-                    PermintaanBarang::query()->where('id', $oldPermintaanId)->update(['status' => 'APPROVED']);
+                    PermintaanBarang::query()->where('id', $oldPermintaanId)->update(['status' => PermintaanBarang::STATUS_DISETUJUI]);
                 }
             }
 
             if ($pesananPembelian->permintaan_barang_id) {
-                PermintaanBarang::query()->where('id', $pesananPembelian->permintaan_barang_id)->update(['status' => 'PROCESSED']);
+                PermintaanBarang::query()->where('id', $pesananPembelian->permintaan_barang_id)->update(['status' => PermintaanBarang::STATUS_SELESAI_PO]);
             }
         });
 
@@ -266,7 +266,7 @@ class PesananPembelianController extends Controller
         $pesananPembelian->delete();
 
         if ($permintaanId && !PesananPembelian::query()->where('permintaan_barang_id', $permintaanId)->exists()) {
-            PermintaanBarang::query()->where('id', $permintaanId)->update(['status' => 'APPROVED']);
+            PermintaanBarang::query()->where('id', $permintaanId)->update(['status' => PermintaanBarang::STATUS_DISETUJUI]);
         }
 
         return redirect()->route('pembelian.pesanan')->with('success', 'Pesanan pembelian berhasil dihapus.');
@@ -352,9 +352,13 @@ class PesananPembelianController extends Controller
 
         $permintaan = PermintaanBarang::query()->with('items')->findOrFail($validated['permintaan_barang_id']);
         foreach ($permintaan->items as $item) {
+            // Item baru yang belum ditautkan ke master (atau qty dikurangi jadi 0) belum bisa dipesan.
+            if (!$item->produk_id || $item->qtyEfektif() <= 0) {
+                continue;
+            }
             $items[] = [
                 'produk_id' => $item->produk_id,
-                'qty' => (float) $item->qty,
+                'qty' => $item->qtyEfektif(),
                 'harga' => 0,
                 'harga_jual' => (float) (Produk::query()->whereKey($item->produk_id)->value('harga_default') ?? 0),
                 'subtotal' => 0,
@@ -390,10 +394,10 @@ class PesananPembelianController extends Controller
 
         $permintaanPayload = $permintaanList->mapWithKeys(function ($permintaan) {
             return [
-                $permintaan->id => $permintaan->items->map(function ($item) {
+                $permintaan->id => $permintaan->items->filter(fn ($i) => $i->produk_id && $i->qtyEfektif() > 0)->map(function ($item) {
                     return [
                         'produk_id' => $item->produk_id,
-                        'qty' => (float) $item->qty,
+                        'qty' => $item->qtyEfektif(),
                         'catatan' => $item->catatan,
                     ];
                 })->values()->toArray(),
@@ -478,7 +482,7 @@ class PesananPembelianController extends Controller
     {
         $permintaanQuery = PermintaanBarang::query()
             ->with(['cabang', 'items.produk'])
-            ->whereIn('status', ['APPROVED', 'DRAFT']);
+            ->whereIn('status', [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO]);
         $this->applyCabangScope($permintaanQuery);
 
         return $permintaanQuery;

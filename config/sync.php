@@ -56,6 +56,7 @@ return [
         'promosi*',
         'persediaan.*',
         'permintaan-barang.*',
+        'procurement.*',
         'pemasok.*',
         'pembelian.*',
         'metode-pembayaran*',

@@ -67,8 +67,8 @@
             <tr>
                 <td>{{ $loop->iteration }}</td>
                 <td>{{ $item->produk->kode ?? '-' }}</td>
-                <td>{{ $item->produk->nama ?? '-' }}</td>
-                <td class="text-right">{{ number_format((float) $item->qty, 2, ',', '.') }}</td>
+                <td>{{ $item->namaTampil() }}</td>
+                <td class="text-right">{{ number_format($item->qtyEfektif(), 2, ',', '.') }}</td>
                 <td>{{ $item->catatan ?: '-' }}</td>
             </tr>
         @empty

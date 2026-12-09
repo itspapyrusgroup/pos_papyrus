@@ -29,6 +29,7 @@ class DatabaseSeeder extends Seeder
             KategoriPaketSeeder::class,
             KategoriAddonSeeder::class,
             TemplateHargaSeeder::class,
+            ProcurementSeeder::class,
         ]);
 
 

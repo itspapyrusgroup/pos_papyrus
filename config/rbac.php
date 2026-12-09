@@ -4,6 +4,17 @@ return [
     'permissions' => [
         ['kode' => 'dashboard.view', 'modul' => 'dashboard', 'aksi' => 'view', 'label' => 'Lihat Dashboard'],
 
+        ['kode' => 'procurement.access', 'modul' => 'procurement', 'aksi' => 'view', 'label' => 'Buka Modul Purchasing'],
+        ['kode' => 'procurement.pr.read', 'modul' => 'procurement.pr', 'aksi' => 'read', 'label' => 'Lihat Purchase Request (cabang sendiri)'],
+        ['kode' => 'procurement.pr.read_all', 'modul' => 'procurement.pr', 'aksi' => 'read', 'label' => 'Lihat Semua Purchase Request'],
+        ['kode' => 'procurement.pr.create', 'modul' => 'procurement.pr', 'aksi' => 'create', 'label' => 'Buat & Ajukan Purchase Request'],
+        ['kode' => 'procurement.pr.update', 'modul' => 'procurement.pr', 'aksi' => 'update', 'label' => 'Ubah Purchase Request'],
+        ['kode' => 'procurement.pr.cancel', 'modul' => 'procurement.pr', 'aksi' => 'delete', 'label' => 'Batalkan Purchase Request'],
+        ['kode' => 'procurement.approval.read', 'modul' => 'procurement.approval', 'aksi' => 'read', 'label' => 'Lihat Inbox Approval'],
+        ['kode' => 'procurement.approval.approve', 'modul' => 'procurement.approval', 'aksi' => 'approve', 'label' => 'Setujui / Tolak / Minta Revisi PR'],
+        ['kode' => 'procurement.pengaturan.manage', 'modul' => 'procurement.pengaturan', 'aksi' => 'update', 'label' => 'Kelola Pengaturan Purchasing'],
+
+
         ['kode' => 'pos.antrian.view', 'modul' => 'pos.antrian', 'aksi' => 'view', 'label' => 'Lihat Input Antrian'],
         ['kode' => 'pos.input_order.read', 'modul' => 'pos.input_order', 'aksi' => 'read', 'label' => 'Lihat Input Order'],
         ['kode' => 'pos.input_order.create', 'modul' => 'pos.input_order', 'aksi' => 'create', 'label' => 'Simpan Input Order'],
@@ -185,6 +196,28 @@ return [
 
     'route_permission_map' => [
         'dashboard' => 'dashboard.view',
+        'procurement.home' => 'procurement.access',
+        'procurement.notifikasi.index' => 'procurement.access',
+        'procurement.notifikasi.baca' => 'procurement.access',
+        'procurement.notifikasi.baca-semua' => 'procurement.access',
+        'procurement.pr.index' => 'procurement.pr.read',
+        'procurement.pr.show' => 'procurement.pr.read',
+        'procurement.lampiran.download' => 'procurement.pr.read',
+        'procurement.pr.create' => 'procurement.pr.create',
+        'procurement.pr.store' => 'procurement.pr.create',
+        'procurement.pr.produk-cari' => 'procurement.pr.create',
+        'procurement.pr.jalur' => 'procurement.pr.create',
+        'procurement.pr.ajukan' => 'procurement.pr.create',
+        'procurement.pr.duplikat' => 'procurement.pr.create',
+        'procurement.pr.edit' => 'procurement.pr.update',
+        'procurement.pr.update' => 'procurement.pr.update',
+        'procurement.pr.batalkan' => 'procurement.pr.cancel',
+        'procurement.approval.index' => 'procurement.approval.read',
+        'procurement.pr.setujui' => 'procurement.approval.approve',
+        'procurement.pr.tolak' => 'procurement.approval.approve',
+        'procurement.pr.revisi' => 'procurement.approval.approve',
+        'procurement.pengaturan.*' => 'procurement.pengaturan.manage',
+
         'active-cabang.update' => 'dashboard.view',
         'input-antrian' => 'pos.antrian.view',
         'input-antrian.ko-search' => 'pos.antrian.view',

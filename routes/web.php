@@ -41,6 +41,11 @@ use App\Http\Controllers\Pembelian\PenerimaanBarangController;
 use App\Http\Controllers\Pembelian\PesananPembelianController;
 use App\Http\Controllers\Pembelian\ReturPembelianController;
 use App\Http\Controllers\PermintaanBarangController;
+use App\Http\Controllers\Procurement\ApprovalController;
+use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
+use App\Http\Controllers\Procurement\NotifikasiController;
+use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
+use App\Http\Controllers\Procurement\PurchaseRequestController;
 use App\Http\Controllers\Persediaan\BarangJasaController;
 use App\Http\Controllers\Persediaan\GolonganController;
 use App\Http\Controllers\Persediaan\SatuanController;
@@ -290,6 +295,44 @@ Route::middleware('auth')->group(function () {
             Route::get('/role-karyawan/{role}/edit', [RoleUserController::class, 'edit'])->name('konfigurasi.role-karyawan.edit');
             Route::put('/role-karyawan/{role}', [RoleUserController::class, 'update'])->name('konfigurasi.role-karyawan.update');
             Route::delete('/role-karyawan/{role}', [RoleUserController::class, 'destroy'])->name('konfigurasi.role-karyawan.destroy');
+        });
+
+        // Modul Purchasing & Procurement (area terpisah, session & auth sama dengan POS).
+        Route::prefix('procurement')->name('procurement.')->group(function () {
+            Route::get('/', [ProcurementHomeController::class, 'index'])->name('home');
+
+            Route::get('/pr', [PurchaseRequestController::class, 'index'])->name('pr.index');
+            Route::get('/pr/baru', [PurchaseRequestController::class, 'create'])->name('pr.create');
+            Route::post('/pr', [PurchaseRequestController::class, 'store'])->name('pr.store');
+            Route::get('/pr/produk-cari', [PurchaseRequestController::class, 'produkCari'])->name('pr.produk-cari');
+            Route::get('/pr/jalur', [PurchaseRequestController::class, 'jalur'])->name('pr.jalur');
+            Route::get('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'show'])->name('pr.show');
+            Route::get('/pr/{permintaanBarang}/ubah', [PurchaseRequestController::class, 'edit'])->name('pr.edit');
+            Route::put('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'update'])->name('pr.update');
+            Route::post('/pr/{permintaanBarang}/ajukan', [PurchaseRequestController::class, 'ajukan'])->name('pr.ajukan');
+            Route::post('/pr/{permintaanBarang}/batalkan', [PurchaseRequestController::class, 'batalkan'])->name('pr.batalkan');
+            Route::post('/pr/{permintaanBarang}/duplikat', [PurchaseRequestController::class, 'duplikat'])->name('pr.duplikat');
+            Route::get('/lampiran/{lampiran}', [PurchaseRequestController::class, 'unduhLampiran'])->name('lampiran.download');
+
+            Route::get('/approval', [ApprovalController::class, 'index'])->name('approval.index');
+            Route::post('/pr/{permintaanBarang}/setujui', [ApprovalController::class, 'setujui'])->name('pr.setujui');
+            Route::post('/pr/{permintaanBarang}/tolak', [ApprovalController::class, 'tolak'])->name('pr.tolak');
+            Route::post('/pr/{permintaanBarang}/revisi', [ApprovalController::class, 'revisi'])->name('pr.revisi');
+
+            Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
+            Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'bacaSemua'])->name('notifikasi.baca-semua');
+            Route::post('/notifikasi/{id}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
+
+            Route::get('/pengaturan', [ProcurementPengaturanController::class, 'index'])->name('pengaturan.index');
+            Route::post('/pengaturan/departemen', [ProcurementPengaturanController::class, 'simpanDepartemen'])->name('pengaturan.departemen.store');
+            Route::put('/pengaturan/departemen/{departemen}', [ProcurementPengaturanController::class, 'ubahDepartemen'])->name('pengaturan.departemen.update');
+            Route::delete('/pengaturan/departemen/{departemen}', [ProcurementPengaturanController::class, 'hapusDepartemen'])->name('pengaturan.departemen.destroy');
+            Route::post('/pengaturan/kategori-budget', [ProcurementPengaturanController::class, 'simpanKategori'])->name('pengaturan.kategori.store');
+            Route::put('/pengaturan/kategori-budget/{kategoriBudget}', [ProcurementPengaturanController::class, 'ubahKategori'])->name('pengaturan.kategori.update');
+            Route::delete('/pengaturan/kategori-budget/{kategoriBudget}', [ProcurementPengaturanController::class, 'hapusKategori'])->name('pengaturan.kategori.destroy');
+            Route::post('/pengaturan/aturan-approval', [ProcurementPengaturanController::class, 'simpanAturan'])->name('pengaturan.aturan.store');
+            Route::put('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'ubahAturan'])->name('pengaturan.aturan.update');
+            Route::delete('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'hapusAturan'])->name('pengaturan.aturan.destroy');
         });
 
         Route::prefix('persediaan')->group(function () {

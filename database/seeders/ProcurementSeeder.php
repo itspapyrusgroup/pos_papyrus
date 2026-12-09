@@ -1,0 +1,72 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Models\AturanApproval;
+use App\Models\Departemen;
+use App\Models\KategoriBudget;
+use App\Models\Permission;
+use App\Models\Role;
+use Illuminate\Database\Seeder;
+
+/**
+ * Data awal modul Purchasing. Aman dijalankan berulang (idempotent) dan tidak menimpa data yang sudah ada:
+ * role yang sudah ada hanya ditambah permission, aturan approval hanya dibuat bila masih kosong.
+ *
+ *   php artisan db:seed --class=ProcurementSeeder
+ */
+class ProcurementSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $this->permissionDariConfig();
+
+        $akses = [
+            'Pemohon' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel'],
+            'Supervisor' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel',
+                'procurement.approval.read', 'procurement.approval.approve'],
+            'Manager Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update',
+                'procurement.pr.cancel', 'procurement.approval.read', 'procurement.approval.approve'],
+            'Owner' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.approval.read', 'procurement.approval.approve'],
+            'Purchasing' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all', 'procurement.pr.create', 'procurement.pr.update', 'procurement.pr.cancel'],
+            'Inventory' => ['procurement.access', 'procurement.pr.read'],
+            'Finance' => ['procurement.access', 'procurement.pr.read', 'procurement.pr.read_all'],
+        ];
+
+        $roles = [];
+        foreach ($akses as $nama => $kodePermission) {
+            $role = Role::query()->firstOrCreate(['nama' => $nama], ['deskripsi' => "Role {$nama} (modul Purchasing)", 'status' => true]);
+            $role->permissions()->syncWithoutDetaching(Permission::query()->whereIn('kode', $kodePermission)->pluck('id'));
+            $roles[$nama] = $role;
+        }
+
+        foreach (['PRODUKSI', 'CABANG', 'FRONT', 'M. OPERASIONAL', 'PRODUKSI FFW'] as $nama) {
+            Departemen::query()->firstOrCreate(['nama' => $nama], ['status' => true]);
+        }
+
+        foreach (['BBP' => 'Bahan Baku Produksi', 'SUP' => 'Supplies Operasional'] as $kode => $nama) {
+            KategoriBudget::query()->firstOrCreate(['kode' => $kode], ['nama' => $nama, 'status' => true]);
+        }
+
+        if (AturanApproval::query()->doesntExist()) {
+            // < Rp 5 jt: L1 | Rp 5 jt s.d. Rp 25 jt: L1 → L2 | > Rp 25 jt: L1 → L2 → L3.
+            // Batas atas L3 dimulai Rp 25.000.000,01 agar nominal tepat Rp 25 jt masih berhenti di L2.
+            AturanApproval::query()->create(['level' => 1, 'min_nominal' => 0, 'role_id' => $roles['Supervisor']->id]);
+            AturanApproval::query()->create(['level' => 2, 'min_nominal' => 5000000, 'role_id' => $roles['Manager Purchasing']->id]);
+            AturanApproval::query()->create(['level' => 3, 'min_nominal' => 25000000.01, 'role_id' => $roles['Owner']->id]);
+        }
+    }
+
+    /** Pastikan baris permission ada (di production biasanya sudah dibuat oleh migrasi). */
+    private function permissionDariConfig(): void
+    {
+        foreach (config('rbac.permissions', []) as $item) {
+            if (!str_starts_with($item['kode'], 'procurement.')) {
+                continue;
+            }
+            Permission::query()->updateOrCreate(['kode' => $item['kode']], [
+                'modul' => $item['modul'], 'aksi' => $item['aksi'], 'label' => $item['label'],
+            ]);
+        }
+    }
+}
