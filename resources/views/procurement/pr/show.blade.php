@@ -18,6 +18,15 @@
     @if($pr->prioritas !== 'NORMAL')<span class="pp-status pp-prio-{{ $pr->prioritas }}">{{ PR::PRIORITAS[$pr->prioritas] }}</span>@endif
   </div>
 
+  @if($budget['ada_pagu'])
+    <div class="pp-card d-flex flex-wrap justify-content-between align-items-center gap-2" style="border-left:4px solid {{ $budget['lewat'] ? '#dc2626' : '#059669' }}">
+      <div><b><i class="bi bi-wallet2"></i> Budget {{ $pr->kategoriBudget?->nama }} — {{ $budget['periode'] }}</b>
+        <div class="pp-muted">Pagu {{ $rp($budget['pagu']) }} • sudah terpakai/berjalan {{ $rp($budget['terpakai']) }} • PR ini {{ $rp($budget['nilai']) }}</div></div>
+      <div class="text-end"><div class="pp-muted">Sisa setelah PR ini</div><b style="color:{{ $budget['lewat'] ? '#dc2626' : '#059669' }}">{{ $rp($budget['sisa']) }}</b>
+        @if($budget['lewat'])<div class="small text-danger fw-semibold">Melewati pagu</div>@endif</div>
+    </div>
+  @endif
+
   <div class="pp-card">
     <div class="pp-meta">
       <div><div class="pp-muted">Pemohon</div><b>{{ $pr->pembuat?->name ?? '-' }}</b></div>

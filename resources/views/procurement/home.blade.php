@@ -2,32 +2,64 @@
 @section('title', 'Beranda')
 
 @section('content')
-  @php $rpj = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.'); @endphp
-  <div class="pp-grid pp-3 mb-3">
+  @php
+    $rpj = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
+    $pct = $kpi['pct_pagu'];
+    $warnaPagu = $pct === null ? '#94a3b8' : ($pct > 100 ? '#dc2626' : ($pct >= 80 ? '#f59e0b' : '#059669'));
+    $tglPeriode = \Carbon\Carbon::createFromFormat('Y-m-d', $periode . '-01');
+  @endphp
+  <form method="GET" class="d-flex flex-wrap gap-2 align-items-center mb-3">
+    <input type="month" name="periode" class="form-control" style="max-width:170px" value="{{ $periode }}" onchange="this.form.submit()" aria-label="Periode">
+    <select name="perusahaan_id" class="form-select" style="max-width:220px" onchange="this.form.submit()" aria-label="Badan usaha"><option value="">Semua badan usaha</option>@foreach($perusahaanList as $p)<option value="{{ $p->id }}" @selected($perusahaanId === $p->id)>{{ $p->kode }} — {{ $p->nama }}</option>@endforeach</select>
+    <select name="cabang_id" class="form-select" style="max-width:220px" onchange="this.form.submit()" aria-label="Cabang"><option value="">Semua cabang</option>@foreach($cabangList as $c)<option value="{{ $c->id }}" @selected($cabangId === $c->id)>{{ $c->nama }}</option>@endforeach</select>
+  </form>
+
+  <div class="pp-grid pp-4 mb-3" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
     <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">Pengeluaran Bulan Ini</div><div class="nilai">{{ $rpj($kpi['pengeluaran']) }}</div>
-      <div class="pp-muted">Dari PO terbit bulan ini (komitmen)</div></div><div class="ikon"><i class="bi bi-graph-up-arrow"></i></div></div></div>
+      <div class="pp-muted">@if($kpi['pagu'] > 0)dari pagu {{ $rpj($kpi['pagu']) }} (<b style="color:{{ $warnaPagu }}">{{ $pct }}%</b>)@else Komitmen PO terbit — belum ada pagu @endif</div></div><div class="ikon"><i class="bi bi-graph-up-arrow"></i></div></div></div>
+    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">Sisa Budget Tersedia</div>
+      @if($kpi['pagu'] > 0)<div class="nilai" style="color:{{ $kpi['sisa_pagu'] < 0 ? '#dc2626' : 'inherit' }}">{{ $rpj($kpi['sisa_pagu']) }}</div>
+        <div class="pp-progress mt-2" style="min-width:140px"><span style="width:{{ min($pct, 100) }}%;background:{{ $warnaPagu }}"></span></div>
+      @else<div class="nilai">-</div><div class="pp-muted">Pagu belum diatur</div>@endif</div><div class="ikon biru"><i class="bi bi-wallet2"></i></div></div></div>
     <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PR Menunggu Approval</div><div class="nilai">{{ $kpi['pr_menunggu'] }} Dokumen</div>
       <div class="small" style="color:#b45309">Senilai {{ $rpj($kpi['pr_menunggu_nilai']) }}</div></div><div class="ikon kuning"><i class="bi bi-clock"></i></div></div></div>
     <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PO Aktif / Pengiriman</div><div class="nilai">{{ $kpi['po_aktif'] }} PO Aktif</div>
       <div class="small" style="color:#2563eb">Total {{ $rpj($kpi['po_aktif_nilai']) }}</div></div><div class="ikon biru"><i class="bi bi-truck"></i></div></div></div>
   </div>
 
-  @php $warna = ['#059669', '#14b8a6', '#3b82f6', '#6366f1', '#f59e0b', '#ec4899']; $maks = max((float) $realisasi->max('total'), 1); @endphp
+  @if(count($tugas))
+    <div class="pp-card">
+      <h2>Tugas Saya</h2>
+      <div class="d-flex flex-wrap gap-2">
+        @foreach($tugas as $t)
+          <a href="{{ $t['url'] }}" class="d-flex align-items-center gap-2 p-3" style="flex:1 1 230px;background:var(--pp-bg);border:1px solid var(--pp-line);border-radius:12px;color:inherit">
+            <span class="fs-4" style="color:{{ $t['warna'] }}"><i class="bi {{ $t['ikon'] }}"></i></span>
+            <span class="flex-grow-1">{{ $t['judul'] }}</span><b class="fs-5" style="color:{{ $t['jumlah'] > 0 ? $t['warna'] : '#94a3b8' }}">{{ $t['jumlah'] }}</b>
+          </a>
+        @endforeach
+      </div>
+    </div>
+  @endif
+
+  @php $warna = ['#059669', '#14b8a6', '#3b82f6', '#6366f1', '#f59e0b', '#ec4899']; $maks = max(collect($ringkasan)->map(fn ($r) => max($r['komitmen'], $r['pagu'] ?? 0))->max() ?? 0, 1); @endphp
   <div class="pp-card">
     <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-3">
-      <div><h2 class="mb-0">Realisasi Pengeluaran per Kategori</h2><div class="pp-muted">Komitmen dari PO yang diterbitkan bulan berjalan. Pagu budget diatur di Fase 4.</div></div>
-      <span class="pp-chip">{{ now()->translatedFormat('F Y') }}</span>
+      <div><h2 class="mb-0">Realisasi Pengeluaran vs Budget per Kategori</h2><div class="pp-muted">Batang berwarna = komitmen PO terbit; garis = pagu. Aktual = barang yang sudah diterima.</div></div>
+      <span class="pp-chip">{{ $tglPeriode->translatedFormat('F Y') }}</span>
     </div>
-    @forelse($realisasi as $i => $r)
+    @forelse($ringkasan as $i => $r)
+      @php $w = $warna[$i % count($warna)]; $over = $r['pagu'] !== null && $r['komitmen'] > $r['pagu']; @endphp
       <div class="mb-3">
         <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
-          <span class="fw-semibold"><i class="bi bi-circle-fill small me-2" style="color:{{ $warna[$i % count($warna)] }}"></i>{{ $r->nama }}</span>
-          <b>{{ $rpj($r->total) }}</b>
+          <span class="fw-semibold"><i class="bi bi-circle-fill small me-2" style="color:{{ $w }}"></i>{{ $r['nama'] }}</span>
+          <span><b style="{{ $over ? 'color:#dc2626' : '' }}">{{ $rpj($r['komitmen']) }}</b> <span class="pp-muted">/ {{ $r['pagu'] === null ? 'tanpa pagu' : $rpj($r['pagu']) }}@if($r['persen'] !== null) ({{ $r['persen'] }}%)@endif</span></span>
         </div>
-        <div class="pp-progress mt-1"><span style="width:{{ round($r->total / $maks * 100) }}%;background:{{ $warna[$i % count($warna)] }}"></span></div>
+        <div class="pp-progress mt-1" style="position:relative"><span style="width:{{ round($r['komitmen'] / $maks * 100) }}%;background:{{ $over ? '#dc2626' : $w }}"></span>
+          @if($r['pagu'] !== null)<i style="position:absolute;top:-3px;bottom:-3px;width:2px;background:#0f172a;left:{{ round($r['pagu'] / $maks * 100) }}%" title="Pagu"></i>@endif</div>
+        <div class="pp-muted small">Aktual diterima {{ $rpj($r['aktual']) }}</div>
       </div>
     @empty
-      <div class="pp-empty"><i class="bi bi-bar-chart"></i>Belum ada PO terbit bulan ini.</div>
+      <div class="pp-empty"><i class="bi bi-bar-chart"></i>Belum ada PO terbit atau pagu pada periode ini.</div>
     @endforelse
   </div>
 

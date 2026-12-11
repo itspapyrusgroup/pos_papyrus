@@ -45,6 +45,9 @@ use App\Http\Controllers\Procurement\ApprovalController;
 use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
 use App\Http\Controllers\Procurement\NotifikasiController;
 use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
+use App\Http\Controllers\Procurement\BudgetController as ProcurementBudgetController;
+use App\Http\Controllers\Procurement\ImportController as ProcurementImportController;
+use App\Http\Controllers\Procurement\LaporanController as ProcurementLaporanController;
 use App\Http\Controllers\Procurement\DistribusiController;
 use App\Http\Controllers\Procurement\GoodsReceiptController;
 use App\Http\Controllers\Procurement\PurchaseOrderController;
@@ -370,6 +373,23 @@ Route::middleware('auth')->group(function () {
             Route::get('/stok', [ProcurementStokController::class, 'index'])->name('stok.index');
             Route::post('/stok/batas', [ProcurementStokController::class, 'simpanBatas'])->name('stok.batas');
             Route::get('/stok/kartu/{produk}', [ProcurementStokController::class, 'kartu'])->name('stok.kartu');
+
+            Route::get('/import', [ProcurementImportController::class, 'index'])->name('import.index');
+            Route::get('/import/template/{jenis}', [ProcurementImportController::class, 'template'])->name('import.template');
+            Route::post('/import/unggah', [ProcurementImportController::class, 'unggah'])->name('import.unggah');
+            Route::get('/import/{token}', [ProcurementImportController::class, 'preview'])->name('import.preview');
+            Route::post('/import/{token}/proses', [ProcurementImportController::class, 'proses'])->name('import.proses');
+            Route::get('/import/{token}/hasil', [ProcurementImportController::class, 'hasil'])->name('import.hasil');
+
+            Route::get('/laporan', [ProcurementLaporanController::class, 'index'])->name('laporan.index');
+            Route::get('/laporan/{kode}', [ProcurementLaporanController::class, 'show'])->name('laporan.show');
+            Route::get('/laporan/{kode}/ekspor/{format}', [ProcurementLaporanController::class, 'export'])->name('laporan.export');
+
+            Route::get('/budget', [ProcurementBudgetController::class, 'index'])->name('budget.index');
+            Route::post('/budget', [ProcurementBudgetController::class, 'store'])->name('budget.store');
+            Route::post('/budget/salin', [ProcurementBudgetController::class, 'salin'])->name('budget.salin');
+            Route::put('/budget/{budget}', [ProcurementBudgetController::class, 'update'])->name('budget.update');
+            Route::delete('/budget/{budget}', [ProcurementBudgetController::class, 'destroy'])->name('budget.destroy');
 
             Route::get('/pengaturan', [ProcurementPengaturanController::class, 'index'])->name('pengaturan.index');
             Route::post('/pengaturan/departemen', [ProcurementPengaturanController::class, 'simpanDepartemen'])->name('pengaturan.departemen.store');

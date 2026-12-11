@@ -7,6 +7,7 @@ use App\Models\PermintaanBarang;
 use App\Models\PermintaanBarangItem;
 use App\Models\PesananPembelian;
 use App\Models\User;
+use App\Services\Procurement\BudgetService;
 use App\Services\Procurement\NomorDokumenService;
 use App\Services\Procurement\PurchaseOrderService;
 use Illuminate\Support\Facades\DB;
@@ -33,6 +34,11 @@ class ProcurementPurchaseOrderTest extends TestCase
             Schema::dropIfExists($t);
         }
 
+        Schema::dropIfExists('budget');
+        Schema::create('budget', function ($t) {
+            $t->id(); $t->string('periode', 7); $t->unsignedBigInteger('perusahaan_id'); $t->unsignedBigInteger('kategori_budget_id');
+            $t->unsignedBigInteger('cabang_id')->nullable(); $t->decimal('nominal', 18, 2)->default(0); $t->string('catatan')->nullable(); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
+        });
         Schema::create('roles', fn ($t) => [$t->id(), $t->string('nama'), $t->string('deskripsi')->nullable(), $t->boolean('status')->default(true), $t->timestamps()]);
         Schema::create('users', function ($t) {
             $t->id(); $t->string('name'); $t->string('email')->nullable(); $t->string('username')->nullable(); $t->string('password')->nullable();
@@ -98,7 +104,7 @@ class ProcurementPurchaseOrderTest extends TestCase
             $t->uuid('id')->primary(); $t->string('type'); $t->morphs('notifiable'); $t->text('data'); $t->timestamp('read_at')->nullable(); $t->timestamps();
         });
 
-        $this->svc = new PurchaseOrderService(new NomorDokumenService());
+        $this->svc = new PurchaseOrderService(new NomorDokumenService(), new BudgetService());
         $this->user = User::query()->create(['name' => 'Purchasing', 'email' => 'p@t.test', 'username' => 'p', 'password' => 'x']);
     }
 

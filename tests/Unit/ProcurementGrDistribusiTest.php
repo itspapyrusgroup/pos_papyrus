@@ -11,6 +11,7 @@ use App\Models\Distribusi;
 use App\Models\KartuStok;
 use App\Models\PenerimaanBarang;
 use App\Models\StokCabang;
+use App\Services\Procurement\BudgetService;
 use App\Services\Procurement\DistribusiService;
 use App\Services\Procurement\GoodsReceiptService;
 use App\Services\Procurement\NomorDokumenService;
@@ -44,6 +45,11 @@ class ProcurementGrDistribusiTest extends TestCase
             Schema::dropIfExists($t);
         }
 
+        Schema::dropIfExists('budget');
+        Schema::create('budget', function ($t) {
+            $t->id(); $t->string('periode', 7); $t->unsignedBigInteger('perusahaan_id'); $t->unsignedBigInteger('kategori_budget_id');
+            $t->unsignedBigInteger('cabang_id')->nullable(); $t->decimal('nominal', 18, 2)->default(0); $t->string('catatan')->nullable(); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
+        });
         Schema::create('roles', fn ($t) => [$t->id(), $t->string('nama'), $t->string('deskripsi')->nullable(), $t->boolean('status')->default(true), $t->timestamps()]);
         Schema::create('users', function ($t) {
             $t->id(); $t->string('name'); $t->string('email')->nullable(); $t->string('username')->nullable(); $t->string('password')->nullable();
@@ -138,7 +144,7 @@ class ProcurementGrDistribusiTest extends TestCase
         });
 
         $nomor = new NomorDokumenService();
-        $this->svc = new PurchaseOrderService($nomor);
+        $this->svc = new PurchaseOrderService($nomor, new BudgetService());
         $this->stok = new StokService();
         $this->gr = new GoodsReceiptService($this->stok, $nomor, new VendorPerformaService());
         $this->dist = new DistribusiService($this->stok, $nomor);

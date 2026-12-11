@@ -125,3 +125,28 @@ Migrasi: `2026_12_11_000001_create_procurement_po_and_vendor_tables`, `2026_12_1
 
 Permission baru: `procurement.gr.read|manage`, `procurement.distribusi.read|manage|confirm`, `procurement.stok.read|manage`.
 Migrasi: `2026_12_12_000001_create_procurement_gr_distribusi_stok_tables`, `2026_12_12_000002_add_procurement_gr_distribusi_stok_permissions`.
+
+## Fase 4 — Budget, dashboard, laporan, import
+
+- **Budget** (`budget`): pagu per periode (bulan) × badan usaha × kategori (× cabang opsional); baris tanpa cabang berlaku semua cabang. Kombinasi tanpa pagu = tidak dibatasi.
+  - *Komitmen* = PO terbit (per bulan tanggal PO, kategori dari PR asal). *Aktual* = GR yang diposting (qty lolos QC × harga PO).
+  - Pengecekan saat **PR diajukan** (pagu − komitmen PO − PR lain yang masih berjalan − nilai PR ini) dan saat **PO diterbitkan** (pagu − komitmen PO lain − nilai PO).
+  - Mode lewat `PROCUREMENT_BUDGET_MODE`: `warn` (default; lolos + peringatan + audit `peringatan_budget`) atau `block` (ditolak kecuali user berizin
+    `procurement.budget.override`, yang lolos dengan audit `lewati_budget`).
+  - Halaman *Budget*: realisasi vs pagu per kategori, kelola pagu, salin dari bulan sebelumnya. Detail PR menampilkan sisa budget kategori.
+- **Dashboard:** filter periode / badan usaha / cabang; KPI pengeluaran vs pagu (%), sisa budget (progress), PR menunggu, PO aktif; grafik realisasi vs pagu per
+  kategori; widget *Tugas Saya* sesuai izin (approval, PO draft, PR siap PO, PO menunggu barang, distribusi menunggu konfirmasi).
+- **Laporan** (`/procurement/laporan`): PR outstanding & umur, PO outstanding & keterlambatan, pengeluaran per BU/cabang/departemen/kategori/supplier/periode,
+  riwayat harga (+ tren), performa vendor, lead time PR→PO→GR→distribusi, realisasi vs budget. Semua bisa difilter dan diekspor **XLSX/CSV**
+  (sel teks disimpan sebagai string). Ekspor akuntansi generik: PO (per baris barang) dan GR (per baris barang); pemetaan kolom final menyusul.
+  Data selalu dibatasi cabang yang boleh diakses user.
+- **Rating vendor otomatis:** dihitung saat GR diposting dan ulang tiap malam (`procurement:rating-vendor`, terjadwal 01:30).
+- **Import spreadsheet** (`/procurement/import`): unggah → pemetaan kolom (ditebak otomatis dari header) → preview dengan status Siap/Periksa/Duplikat/Error → impor baris
+  yang dicentang → laporan baris dilewati. Berkas privat, milik user pengunggah, dianalisis ulang di server saat proses.
+  - *Master supplier:* duplikat dideteksi dari nama yang sama setelah dinormalisasi (awalan PT/CV/UD/Toko diabaikan, huruf ganda dilebur: "Shoopee" = "SHOPEE"); nama mirip ditandai dan tidak dicentang.
+  - *Riwayat pembelian:* masuk ke `harga_supplier_history` (sumber `IMPORT`), tanpa PO/mutasi stok. Barang dicocokkan ke master POS lewat kode atau nama persis (tidak cocok → dilaporkan,
+    tidak dibuat); supplier tidak dikenal dibuat baru; duplikat terhadap data yang ada dilewati.
+  - *Tanggal:* dd/mm/yyyy, d/m (tahun default dari form), "4 Mei 2026", yyyy-mm-dd, serial Excel. dd/mm vs mm/dd yang ambigu diasumsikan dd/mm, ditandai, dan tidak dicentang otomatis.
+
+Permission baru: `procurement.budget.read|manage|override`, `procurement.laporan.read`, `procurement.import.manage`.
+Migrasi: `2026_12_13_000001_create_procurement_budget_table`, `2026_12_13_000002_add_procurement_budget_laporan_import_permissions`.

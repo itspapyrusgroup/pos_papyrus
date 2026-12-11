@@ -28,7 +28,7 @@ class PurchaseOrderService
 {
     public const TOLERANSI = 0.0001;
 
-    public function __construct(private NomorDokumenService $nomor)
+    public function __construct(private NomorDokumenService $nomor, private BudgetService $budget)
     {
     }
 
@@ -303,6 +303,8 @@ class PurchaseOrderService
             if (!$po->perusahaan_id) {
                 throw $this->galat('PO belum memiliki badan usaha.');
             }
+
+            $this->budget->tegakkan($this->budget->cekPo($po), $po, 'PO ' . $po->nomor_po, $user);
 
             $po->update([
                 'status' => PesananPembelian::DITERBITKAN,

@@ -9,6 +9,7 @@ use App\Models\Permission;
 use App\Models\PermintaanBarang;
 use App\Models\Role;
 use App\Models\User;
+use App\Services\Procurement\BudgetService;
 use App\Services\Procurement\ApprovalService;
 use App\Services\Procurement\NomorDokumenService;
 use Illuminate\Support\Facades\DB;
@@ -38,6 +39,11 @@ class ProcurementApprovalTest extends TestCase
             Schema::dropIfExists($t);
         }
 
+        Schema::dropIfExists('budget');
+        Schema::create('budget', function ($t) {
+            $t->id(); $t->string('periode', 7); $t->unsignedBigInteger('perusahaan_id'); $t->unsignedBigInteger('kategori_budget_id');
+            $t->unsignedBigInteger('cabang_id')->nullable(); $t->decimal('nominal', 18, 2)->default(0); $t->string('catatan')->nullable(); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
+        });
         Schema::create('roles', function ($t) {
             $t->id(); $t->string('nama'); $t->string('deskripsi')->nullable(); $t->boolean('status')->default(true); $t->timestamps();
         });
@@ -106,7 +112,7 @@ class ProcurementApprovalTest extends TestCase
             DB::table('cabang')->insert(['id' => $id, 'nama' => "Cabang {$id}"]);
         }
 
-        $this->svc = new ApprovalService();
+        $this->svc = new ApprovalService(new BudgetService());
 
         // id 1 dicadangkan untuk Super Admin (aturan isSuperAdmin).
         Role::query()->create(['nama' => 'Super Admin']);

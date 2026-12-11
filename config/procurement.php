@@ -22,4 +22,7 @@ return [
 
     // Masa berlaku tautan PDF PO yang dibagikan lewat WhatsApp (hari).
     'tautan_po_hari' => 14,
+
+    // Perilaku bila melewati pagu budget: 'warn' = hanya peringatan; 'block' = ditolak kecuali user punya izin procurement.budget.override.
+    'budget_mode' => env('PROCUREMENT_BUDGET_MODE', 'warn'),
 ];

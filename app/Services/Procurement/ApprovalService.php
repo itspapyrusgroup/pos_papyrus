@@ -59,6 +59,10 @@ class ApprovalService
             . $jalur->map(fn (AturanApproval $a) => $a->labelApprover())->implode(' → ');
     }
 
+    public function __construct(private BudgetService $budget)
+    {
+    }
+
     public function ajukan(PermintaanBarang $pr, User $user): PermintaanBarang
     {
         return DB::transaction(function () use ($pr, $user) {
@@ -78,6 +82,7 @@ class ApprovalService
             }
 
             $total = $pr->hitungTotalEstimasi();
+            $this->budget->tegakkan($this->budget->cekPr($pr, $total), $pr, 'PR ' . $pr->nomor_permintaan, $user);
             $jalur = $this->jalur($total, $pr->perusahaan_id, $pr->kategori_budget_id);
             if ($jalur->isEmpty()) {
                 throw $this->galat('Aturan approval belum dikonfigurasi untuk PR ini. Hubungi Super Admin.');

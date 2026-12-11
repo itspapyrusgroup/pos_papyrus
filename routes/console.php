@@ -52,3 +52,6 @@ Schedule::command('laporan:send-daily-final')
     ->dailyAt('23:59')
     ->timezone('Asia/Jakarta')
     ->withoutOverlapping();
+
+// Modul Purchasing: rating vendor otomatis diperbarui tiap malam (hanya relevan di cloud_center).
+Schedule::command('procurement:rating-vendor')->dailyAt('01:30')->withoutOverlapping();

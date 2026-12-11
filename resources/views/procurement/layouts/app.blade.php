@@ -64,6 +64,15 @@
     @if($user->hasPermission('procurement.stok.read'))
       <a class="{{ $aktif('procurement.stok.*') }}" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>
     @endif
+    @if($user->hasPermission('procurement.budget.read'))
+      <a class="{{ $aktif('procurement.budget.*') }}" href="{{ route('procurement.budget.index') }}"><i class="bi bi-wallet2"></i> Budget</a>
+    @endif
+    @if($user->hasPermission('procurement.laporan.read'))
+      <a class="{{ $aktif('procurement.laporan.*') }}" href="{{ route('procurement.laporan.index') }}"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</a>
+    @endif
+    @if($user->hasPermission('procurement.import.manage'))
+      <a class="{{ $aktif('procurement.import.*') }}" href="{{ route('procurement.import.index') }}"><i class="bi bi-upload"></i> Import Data</a>
+    @endif
     @if($user->hasPermission('procurement.vendor.read'))
       <a class="{{ $aktif('procurement.vendor.*') }}" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>
     @endif
@@ -84,6 +93,7 @@
     <div class="pp-inner">
       @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
       @if(session('error'))<div class="alert alert-danger py-2">{{ session('error') }}</div>@endif
+      @if(session('warning'))<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ session('warning') }}</div>@endif
       @if($errors->any())
         <div class="alert alert-danger py-2"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
       @endif

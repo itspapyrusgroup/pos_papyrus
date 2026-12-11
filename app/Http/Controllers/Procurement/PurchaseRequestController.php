@@ -125,6 +125,7 @@ class PurchaseRequestController extends Controller
             'tugas' => $this->approval->tugasUntuk($pr, $request->user()),
             'milikSendiri' => $this->boleh($request, $pr),
             'jalur' => $this->approval->jalur($pr->hitungTotalEstimasi(), $pr->perusahaan_id, $pr->kategori_budget_id),
+            'budget' => app(\App\Services\Procurement\BudgetService::class)->cekPr($pr),
         ]);
     }
 
