@@ -24,7 +24,7 @@
   <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/ltr/assets/plugins/select2/css/select2.min.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/vendor/fonts/noto-sans.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/procurement/procurement.css') }}" rel="stylesheet">
+  <link href="{{ asset('assets/procurement/procurement.css') }}?v=3" rel="stylesheet">
   @stack('styles')
 </head>
 <body class="pp-body">
