@@ -228,6 +228,7 @@ return [
         'procurement.pr.edit' => 'procurement.pr.update',
         'procurement.pr.update' => 'procurement.pr.update',
         'procurement.pr.batalkan' => 'procurement.pr.cancel',
+        'procurement.pr.tutup' => 'procurement.po.manage',
         'procurement.approval.index' => 'procurement.approval.read',
         'procurement.pr.setujui' => 'procurement.approval.approve',
         'procurement.pr.tolak' => 'procurement.approval.approve',

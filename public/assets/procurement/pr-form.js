@@ -72,12 +72,25 @@
     timer = setTimeout(function () { muatJalur(total); }, 300);
   }
 
+  function tampilBudget(b) {
+    var $b = $('#budgetCek');
+    if (!b) { $b.hide().empty(); return; }
+    var teks = 'Budget ' + b.periode + ': pagu ' + rupiah(b.pagu) + ', terpakai ' + rupiah(b.terpakai) + ', sisa setelah PR ini ' + rupiah(b.sisa) + '.';
+    if (b.lewat) {
+      teks = 'Melewati pagu budget. ' + teks + (b.mode === 'block' ? ' PR tidak dapat diajukan tanpa izin override.' : ' PR tetap bisa diajukan dan dicatat di audit.');
+    }
+    $b.text(teks).css({ color: b.lewat ? '#b42318' : '', fontWeight: b.lewat ? '600' : '' }).show();
+  }
+
   function muatJalur(total) {
     $.getJSON(cfg.jalurUrl, {
       total: total,
       perusahaan_id: $('#perusahaan_id').val() || '',
-      kategori_budget_id: $('#kategori_budget_id').val() || ''
+      kategori_budget_id: $('#kategori_budget_id').val() || '',
+      cabang_id: $('#cabang_id').val() || '',
+      pr_id: cfg.prId || ''
     }).done(function (d) {
+      tampilBudget(d.budget);
       $('#jalurApproval').html('<b>Alur Persetujuan Otomatis:</b> ' + $('<div>').text(d.ringkas).html());
     });
   }

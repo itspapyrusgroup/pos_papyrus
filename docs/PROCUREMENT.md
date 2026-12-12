@@ -150,3 +150,10 @@ Migrasi: `2026_12_12_000001_create_procurement_gr_distribusi_stok_tables`, `2026
 
 Permission baru: `procurement.budget.read|manage|override`, `procurement.laporan.read`, `procurement.import.manage`.
 Migrasi: `2026_12_13_000001_create_procurement_budget_table`, `2026_12_13_000002_add_procurement_budget_laporan_import_permissions`.
+
+## Backlog 1 — Tutup PR, kode PO, pratinjau budget
+
+- **Tutup PR** (`POST /procurement/pr/{id}/tutup`, izin `procurement.po.manage`): PR berstatus `SEBAGIAN_PO`/`SELESAI_PO` menjadi `SELESAI` dengan alasan wajib (audit `tutup`). PR hilang dari laporan outstanding dan nilai terbukanya tidak lagi dihitung di budget. PO yang sudah terbit tidak berubah.
+- **Kode PO per badan usaha**: Pengaturan → Kode PO per Badan Usaha. Huruf/angka (maks 10), unik, kosong = kode perusahaan. Hanya memengaruhi nomor PO berikutnya.
+- **Pratinjau budget di form PR**: endpoint `pr.jalur` kini juga mengembalikan `budget` (pagu, terpakai, sisa, lewat, mode) lewat `BudgetService::cekRencana()`; ditampilkan di bawah total estimasi. Tanpa pagu tidak ada tampilan.
+- Tanpa migrasi baru.

@@ -205,6 +205,23 @@ class ApprovalService
         });
     }
 
+    /** Tutup PR yang sudah (sebagian) di-PO: sisa qty dilepas dari budget dan antrean PO. */
+    public function tutup(PermintaanBarang $pr, User $user, string $alasan): PermintaanBarang
+    {
+        return DB::transaction(function () use ($pr, $user, $alasan) {
+            $pr = PermintaanBarang::query()->lockForUpdate()->findOrFail($pr->id);
+            if (!in_array($pr->status, [PermintaanBarang::STATUS_SEBAGIAN_PO, PermintaanBarang::STATUS_SELESAI_PO], true)) {
+                throw $this->galat('Hanya PR berstatus Sebagian di-PO atau Selesai di-PO yang dapat ditutup.');
+            }
+
+            $sebelum = ['status' => $pr->status];
+            $pr->update(['status' => PermintaanBarang::STATUS_SELESAI]);
+            AuditLog::catat($pr, 'tutup', $sebelum, ['status' => $pr->status], $alasan, $user);
+
+            return $pr->refresh();
+        });
+    }
+
     /** Approval aktif yang boleh dikerjakan user ini, atau null. */
     public function tugasUntuk(PermintaanBarang $pr, User $user): ?Approval
     {

@@ -323,6 +323,7 @@ Route::middleware('auth')->group(function () {
             Route::put('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'update'])->name('pr.update');
             Route::post('/pr/{permintaanBarang}/ajukan', [PurchaseRequestController::class, 'ajukan'])->name('pr.ajukan');
             Route::post('/pr/{permintaanBarang}/batalkan', [PurchaseRequestController::class, 'batalkan'])->name('pr.batalkan');
+            Route::post('/pr/{permintaanBarang}/tutup', [PurchaseRequestController::class, 'tutup'])->name('pr.tutup');
             Route::post('/pr/{permintaanBarang}/duplikat', [PurchaseRequestController::class, 'duplikat'])->name('pr.duplikat');
             Route::get('/lampiran/{lampiran}', [PurchaseRequestController::class, 'unduhLampiran'])->name('lampiran.download');
 
@@ -400,6 +401,7 @@ Route::middleware('auth')->group(function () {
             Route::delete('/pengaturan/kategori-budget/{kategoriBudget}', [ProcurementPengaturanController::class, 'hapusKategori'])->name('pengaturan.kategori.destroy');
             Route::post('/pengaturan/aturan-approval', [ProcurementPengaturanController::class, 'simpanAturan'])->name('pengaturan.aturan.store');
             Route::put('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'ubahAturan'])->name('pengaturan.aturan.update');
+            Route::put('/pengaturan/perusahaan/{perusahaan}', [ProcurementPengaturanController::class, 'ubahKodePo'])->name('pengaturan.perusahaan.update');
             Route::delete('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'hapusAturan'])->name('pengaturan.aturan.destroy');
         });
 

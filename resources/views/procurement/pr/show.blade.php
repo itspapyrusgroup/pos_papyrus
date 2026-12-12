@@ -162,6 +162,15 @@
     </div>
   @endif
 
+  @if($user->hasPermission('procurement.po.manage') && in_array($pr->status, [PR::STATUS_SEBAGIAN_PO, PR::STATUS_SELESAI_PO], true))
+    <div class="pp-card"><h2>Tutup PR</h2>
+      <p class="pp-muted mb-2">Gunakan bila sisa barang tidak akan dipesan atau diterima lagi. PR berstatus Selesai dan keluar dari laporan outstanding.</p>
+      <form method="POST" action="{{ route('procurement.pr.tutup', $pr->id) }}" class="d-flex gap-2" data-konfirmasi="Tutup PR ini? Tindakan ini tidak dapat diurungkan.">@csrf
+        <input name="alasan" class="form-control" maxlength="500" placeholder="Alasan penutupan (wajib)" required>
+        <button class="pp-btn pp-danger" type="submit"><i class="bi bi-check2-circle"></i> Tutup PR</button></form>
+    </div>
+  @endif
+
   @if($pr->pesananPembelian->isNotEmpty())
     <div class="pp-card"><h2>Purchase Order terkait</h2>
       @foreach($pr->pesananPembelian as $po)

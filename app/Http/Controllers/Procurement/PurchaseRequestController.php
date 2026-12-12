@@ -12,6 +12,7 @@ use App\Models\PermintaanBarang;
 use App\Models\Perusahaan;
 use App\Models\Produk;
 use App\Services\Procurement\ApprovalService;
+use App\Services\Procurement\BudgetService;
 use App\Services\Procurement\NomorDokumenService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -23,7 +24,7 @@ class PurchaseRequestController extends Controller
 {
     private const MIMES_LAMPIRAN = 'jpg,jpeg,png,pdf,doc,docx,xls,xlsx';
 
-    public function __construct(private ApprovalService $approval, private NomorDokumenService $nomor)
+    public function __construct(private ApprovalService $approval, private NomorDokumenService $nomor, private BudgetService $budget)
     {
     }
 
@@ -183,6 +184,16 @@ class PurchaseRequestController extends Controller
         return redirect()->route('procurement.pr.index')->with('success', 'PR dibatalkan.');
     }
 
+    public function tutup(Request $request, PermintaanBarang $permintaanBarang)
+    {
+        $pr = $this->muatLihat($permintaanBarang);
+        $request->validate(['alasan' => ['required', 'string', 'max:500']], ['alasan.required' => 'Alasan penutupan wajib diisi.']);
+
+        $this->approval->tutup($pr, $request->user(), $request->input('alasan'));
+
+        return redirect()->route('procurement.pr.show', $pr->id)->with('success', 'PR ditutup. Sisa qty yang belum di-PO tidak akan diproses lagi.');
+    }
+
     public function duplikat(Request $request, PermintaanBarang $permintaanBarang)
     {
         $asal = $this->muatLihat($permintaanBarang)->load('items');
@@ -258,7 +269,20 @@ class PurchaseRequestController extends Controller
             $request->filled('kategori_budget_id') ? (int) $request->query('kategori_budget_id') : null,
         );
 
+        $cek = $this->budget->cekRencana(
+            $request->filled('perusahaan_id') ? (int) $request->query('perusahaan_id') : null,
+            (int) $request->query('kategori_budget_id', 0),
+            $request->filled('cabang_id') ? (int) $request->query('cabang_id') : null,
+            $total,
+            null,
+            $request->filled('pr_id') ? (int) $request->query('pr_id') : null,
+        );
+
         return response()->json([
+            'budget' => $cek['ada_pagu'] ? [
+                'periode' => $cek['periode'], 'pagu' => $cek['pagu'], 'terpakai' => $cek['terpakai'],
+                'sisa' => $cek['sisa'], 'lewat' => $cek['lewat'], 'mode' => $this->budget->mode(),
+            ] : null,
             'ringkas' => $this->approval->ringkasJalur($jalur),
             'level' => $jalur->map(fn ($a) => ['level' => $a->level, 'approver' => $a->labelApprover()])->values(),
         ]);

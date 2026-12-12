@@ -67,5 +67,15 @@
         <input name="nama" class="form-control" placeholder="Kategori baru" required><button class="btn btn-success">Tambah</button></form>
     </div>
   </div>
+  <div class="pp-card"><h2>Kode PO per Badan Usaha</h2>
+    <p class="pp-muted">Dipakai pada nomor PO (mis. PO/CKU/2026/0001). Kosong = memakai kode perusahaan. Hanya berlaku untuk PO berikutnya.</p>
+    @foreach($perusahaan as $p)
+      <form method="POST" action="{{ route('procurement.pengaturan.perusahaan.update', $p->id) }}" class="d-flex gap-2 mb-2 align-items-center">@csrf @method('PUT')
+        <span style="min-width:180px">{{ $p->nama }}</span>
+        <input name="kode_po" class="form-control text-uppercase" style="max-width:140px" maxlength="10" value="{{ old('kode_po', $p->kode_po) }}" placeholder="{{ $p->kode }}">
+        <button class="btn btn-sm btn-primary">Simpan</button>
+      </form>
+    @endforeach
+  </div>
   <p class="pp-muted">Badan usaha dikelola di POS: Konfigurasi → Perusahaan.</p>
 @endsection

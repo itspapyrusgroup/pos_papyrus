@@ -25,8 +25,24 @@ class PengaturanController extends Controller
             'aturan' => AturanApproval::query()->with(['role', 'user', 'perusahaan', 'kategoriBudget'])->orderBy('level')->orderBy('min_nominal')->get(),
             'roles' => Role::query()->where('status', true)->orderBy('nama')->get(),
             'users' => User::query()->where('status', true)->orderBy('name')->get(['id', 'name']),
-            'perusahaan' => Perusahaan::query()->orderBy('nama')->get(['id', 'kode', 'nama']),
+            'perusahaan' => Perusahaan::query()->orderBy('nama')->get(['id', 'kode', 'kode_po', 'nama']),
         ]);
+    }
+
+    public function ubahKodePo(Request $request, Perusahaan $perusahaan)
+    {
+        $request->merge(['kode_po' => strtoupper(trim((string) $request->input('kode_po')))]);
+        $data = $request->validate([
+            'kode_po' => ['nullable', 'string', 'max:10', 'regex:/^[A-Z0-9]+$/', Rule::unique('perusahaan', 'kode_po')->ignore($perusahaan->id)],
+        ], [
+            'kode_po.regex' => 'Kode PO hanya boleh huruf dan angka tanpa spasi.',
+            'kode_po.unique' => 'Kode PO sudah dipakai badan usaha lain.',
+        ]);
+        $sebelum = ['kode_po' => $perusahaan->kode_po];
+        $perusahaan->update(['kode_po' => $data['kode_po'] ?: null]);
+        AuditLog::catat($perusahaan, 'ubah_kode_po', $sebelum, ['kode_po' => $perusahaan->kode_po], null, $request->user());
+
+        return back()->with('success', 'Kode PO ' . $perusahaan->nama . ' diperbarui. Berlaku untuk nomor PO berikutnya.');
     }
 
     public function simpanDepartemen(Request $request)

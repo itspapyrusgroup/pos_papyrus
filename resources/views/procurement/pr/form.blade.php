@@ -99,6 +99,7 @@
 
       <hr>
       <div class="pp-total-bar"><span>Total Estimasi</span><span id="totalEstimasi">Rp 0</span></div>
+      <div class="pp-jalur" id="budgetCek" style="display:none"></div>
       <div class="pp-jalur" id="jalurApproval">Memuat alur persetujuan…</div>
     </div>
 
@@ -128,6 +129,6 @@
 @endsection
 
 @push('scripts')
-  <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), jalurUrl: @json(route('procurement.pr.jalur')) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=1"></script>
+  <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=2"></script>
 @endpush

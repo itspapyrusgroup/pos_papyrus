@@ -146,15 +146,22 @@ class BudgetService
      */
     public function cekPr(PermintaanBarang $pr, ?float $nilai = null): array
     {
-        $periode = self::periode($pr->tanggal_permintaan ?? now());
-        $nilai ??= (float) $pr->hitungTotalEstimasi();
-        $kid = (int) $pr->kategori_budget_id;
-        $pagu = $this->pagu($periode, $pr->perusahaan_id, $kid, $pr->cabang_id);
+        return $this->cekRencana(
+            $pr->perusahaan_id, (int) $pr->kategori_budget_id, $pr->cabang_id,
+            $nilai ?? (float) $pr->hitungTotalEstimasi(), $pr->tanggal_permintaan ?? now(), $pr->id
+        );
+    }
+
+    /** Pengecekan untuk PR yang belum disimpan (pratinjau di form). */
+    public function cekRencana(?int $perusahaanId, int $kategoriId, ?int $cabangId, float $nilai, $tanggal = null, ?int $kecualiPrId = null): array
+    {
+        $periode = self::periode($tanggal ?? now());
+        $pagu = $kategoriId > 0 ? $this->pagu($periode, $perusahaanId, $kategoriId, $cabangId) : null;
         if ($pagu === null) {
             return $this->hasil(null, 0.0, $nilai, $periode);
         }
-        $terpakai = ($this->komitmenPerKategori($periode, $pr->perusahaan_id)[$kid] ?? 0)
-            + ($this->prTerbukaPerKategori($periode, $pr->perusahaan_id, $pr->id)[$kid] ?? 0);
+        $terpakai = ($this->komitmenPerKategori($periode, $perusahaanId)[$kategoriId] ?? 0)
+            + ($this->prTerbukaPerKategori($periode, $perusahaanId, $kecualiPrId)[$kategoriId] ?? 0);
 
         return $this->hasil($pagu, (float) $terpakai, $nilai, $periode);
     }
