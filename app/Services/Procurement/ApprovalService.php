@@ -59,6 +59,22 @@ class ApprovalService
             . $jalur->map(fn (AturanApproval $a) => $a->labelApprover())->implode(' → ');
     }
 
+    /** Pesan yang menjelaskan mengapa tidak ada aturan yang cocok, supaya admin tahu apa yang harus diperbaiki. */
+    private function pesanJalurKosong(PermintaanBarang $pr, float $total): string
+    {
+        $aktif = AturanApproval::query()->where('status', true)->count();
+        $rupiah = 'Rp ' . number_format($total, 0, ',', '.');
+        if ($aktif === 0) {
+            return 'Belum ada aturan approval yang aktif. Tambahkan di Pengaturan → Aturan Approval.';
+        }
+
+        $perusahaan = $pr->perusahaan?->nama ?? '-';
+        $kategori = $pr->kategoriBudget?->nama ?? '-';
+
+        return "Tidak ada aturan approval aktif yang cocok untuk PR ini (nilai {$rupiah}, badan usaha {$perusahaan}, kategori {$kategori}). "
+            . 'Periksa bahwa aturan Level 1 berstatus aktif, rentang nominalnya mencakup nilai ini, dan badan usaha/kategorinya kosong (semua) atau sama dengan PR.';
+    }
+
     public function __construct(private BudgetService $budget)
     {
     }
@@ -85,7 +101,7 @@ class ApprovalService
             $this->budget->tegakkan($this->budget->cekPr($pr, $total), $pr, 'PR ' . $pr->nomor_permintaan, $user);
             $jalur = $this->jalur($total, $pr->perusahaan_id, $pr->kategori_budget_id);
             if ($jalur->isEmpty()) {
-                throw $this->galat('Aturan approval belum dikonfigurasi untuk PR ini. Hubungi Super Admin.');
+                throw $this->galat($this->pesanJalurKosong($pr, $total));
             }
 
             foreach ($jalur as $aturan) {
