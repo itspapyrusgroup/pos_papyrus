@@ -177,7 +177,9 @@ class PromosiVoucherApplyTest extends TestCase
 
     public function test_voucher_hari_aktif_tidak_sesuai_menghasilkan_diskon_nol(): void
     {
-        $this->voucher->forceFill(['hari_aktif' => [7]])->save();
+        $hariIni = $this->jamSekarang()->dayOfWeekIso;
+        $hariTidakAktif = ($hariIni % 7) + 1;
+        $this->voucher->forceFill(['hari_aktif' => [$hariTidakAktif]])->save();
 
         [, $diskon] = $this->apply('input-order', $this->items(), 'VOU-TEST', $this->jamSekarang(), 1);
 
