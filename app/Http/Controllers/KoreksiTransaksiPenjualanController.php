@@ -75,7 +75,7 @@ class KoreksiTransaksiPenjualanController extends Controller
             'customer_address' => ['nullable', 'string'],
             'catatan' => ['nullable', 'string'],
             'cs1_user_id' => ['nullable', 'integer', 'exists:users,id'],
-            'cs2_user_id' => ['nullable', 'integer', 'exists:users,id', 'different:cs1_user_id'],
+            'cs2_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'spv_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'kasir_user_id' => ['nullable', 'integer', 'exists:users,id'],
             'fotografer_user_id' => ['nullable', 'integer', 'exists:users,id'],

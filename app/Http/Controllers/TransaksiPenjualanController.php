@@ -1285,6 +1285,8 @@ class TransaksiPenjualanController extends Controller
             ->where('status', true)
             ->whereDate('aktif_mulai', '<=', $tanggal->toDateString())
             ->whereDate('aktif_sampai', '>=', $tanggal->toDateString())
+            ->whereDate('aktif_mulai', '<=', now()->toDateString())
+            ->whereDate('aktif_sampai', '>=', now()->toDateString())
             ->where('minimum_pembelian', '<=', $subtotal)
             ->where(function ($q) use ($cabangId) {
                 $q->whereHas('cabangs', function ($inner) use ($cabangId) {
@@ -2516,6 +2518,12 @@ class TransaksiPenjualanController extends Controller
             return [$items, 0.0, false];
         }
         if ($tanggal->toDateString() < $promo->aktif_mulai->toDateString() || $tanggal->toDateString() > $promo->aktif_sampai->toDateString()) {
+            return [$items, 0.0, false];
+        }
+        // A backdated transaction date must not make a future or expired
+        // promotion usable today. Keep both the sale date and actual date in range.
+        $tanggalAktual = now()->toDateString();
+        if ($tanggalAktual < $promo->aktif_mulai->toDateString() || $tanggalAktual > $promo->aktif_sampai->toDateString()) {
             return [$items, 0.0, false];
         }
 

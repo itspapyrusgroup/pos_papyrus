@@ -18,13 +18,14 @@ class PromoKetersediaan
     {
         $hariKe = (int) $tanggal->dayOfWeekIso;
         $hariIni = $tanggal->toDateString();
+        $hariAktual = now()->toDateString();
 
         return VoucherPromosi::query()
             ->with('cabangs:id')
             ->where('status', true)
             ->orderByDesc('id')
             ->get()
-            ->map(function (VoucherPromosi $item) use ($cabangId, $subtotal, $tanggal, $hariKe, $hariIni) {
+            ->map(function (VoucherPromosi $item) use ($cabangId, $subtotal, $tanggal, $hariKe, $hariIni, $hariAktual) {
                 $alasan = [];
 
                 $mulai = $item->aktif_mulai?->toDateString();
@@ -35,6 +36,11 @@ class PromoKetersediaan
                     $alasan[] = 'masa aktif mulai ' . Carbon::parse($mulai)->format('d/m/Y');
                 } elseif ($hariIni > $sampai) {
                     $alasan[] = 'masa aktif berakhir ' . Carbon::parse($sampai)->format('d/m/Y');
+                }
+                if ($mulai !== null && $sampai !== null && ($hariAktual < $mulai || $hariAktual > $sampai)) {
+                    $alasan[] = $hariAktual < $mulai
+                        ? 'voucher belum aktif sampai ' . Carbon::parse($mulai)->format('d/m/Y')
+                        : 'masa aktif voucher telah berakhir';
                 }
 
                 if (!$this->jamAktif($item, $tanggal)) {
