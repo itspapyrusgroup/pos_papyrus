@@ -166,3 +166,5 @@ Terpisah dari modul Purchasing (tidak ada endpoint pengadaan). Autentikasi token
 - `GET /api/v1/penjualan` — filter `dari`, `sampai` (Y-m-d), `cabang_id`, `status_pembayaran`, `updated_since`, `termasuk_void=1`, `per_page` (maks 200), `page`. Urut `updated_at` naik, cocok untuk tarik berkala.
 - `GET /api/v1/penjualan/{nomor_so}` — satu transaksi dengan item dan pembayaran.
 - Header: `Authorization: Bearer <token>`. Data dilayani dari database node tempat API berjalan; untuk data seluruh cabang jalankan di `cloud_center`.
+
+**Kelola token lewat web:** menu Konfigurasi → API Aplikasi Eksternal (izin `konfigurasi.api_klien.manage`; otomatis dimiliki Super Admin, role lain diberi lewat Role Karyawan). Tambah/ubah/nonaktifkan/hapus aplikasi, batasi cabang, set kedaluwarsa, dan ganti token. Token hanya tampil sekali. Menu Konfigurasi hanya tersedia di node `cloud_center`. Perintah `php artisan api:klien` tetap bisa dipakai.

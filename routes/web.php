@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddonController;
+use App\Http\Controllers\ApiKlienController;
 use App\Http\Controllers\ActiveCabangController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -301,6 +302,11 @@ Route::middleware('auth')->group(function () {
             Route::put('/karyawan/{karyawan}', [KaryawanController::class, 'update'])->name('konfigurasi.karyawan.update');
             Route::delete('/karyawan/{karyawan}', [KaryawanController::class, 'destroy'])->name('konfigurasi.karyawan.destroy');
 
+            Route::get('/api-klien', [ApiKlienController::class, 'index'])->name('konfigurasi.api-klien');
+            Route::post('/api-klien', [ApiKlienController::class, 'store'])->name('konfigurasi.api-klien.store');
+            Route::put('/api-klien/{apiKlien}', [ApiKlienController::class, 'update'])->name('konfigurasi.api-klien.update');
+            Route::post('/api-klien/{apiKlien}/token-baru', [ApiKlienController::class, 'tokenBaru'])->name('konfigurasi.api-klien.token');
+            Route::delete('/api-klien/{apiKlien}', [ApiKlienController::class, 'destroy'])->name('konfigurasi.api-klien.destroy');
             Route::get('/role-karyawan', [RoleUserController::class, 'index'])->name('konfigurasi.role-karyawan');
             Route::get('/role-karyawan/create', [RoleUserController::class, 'create'])->name('konfigurasi.role-karyawan.create');
             Route::post('/role-karyawan', [RoleUserController::class, 'store'])->name('konfigurasi.role-karyawan.store');

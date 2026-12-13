@@ -101,6 +101,7 @@
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
     ['member.referral.manage', 'konfigurasi.member-referral'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
+    ['konfigurasi.api_klien.manage', 'konfigurasi.api-klien'],
     ['finance.metode_pembayaran.view', 'metode-pembayaran'],
   ]);
 
@@ -347,6 +348,11 @@
               @if($canRoute('konfigurasi.role_user.read', 'konfigurasi.role-karyawan'))
                 <li class="{{ request()->is('konfigurasi/role-karyawan') ? 'mm-active' : '' }}">
                   <a href="{{ route('konfigurasi.role-karyawan') }}"><i class="bi bi-circle"></i>&nbsp;Role Karyawan</a>
+                </li>
+              @endif
+              @if($canRoute('konfigurasi.api_klien.manage', 'konfigurasi.api-klien'))
+                <li class="{{ request()->is('konfigurasi/api-klien') ? 'mm-active' : '' }}">
+                  <a href="{{ route('konfigurasi.api-klien') }}"><i class="bi bi-circle"></i>&nbsp;API Aplikasi Eksternal</a>
                 </li>
               @endif
               @if($canRoute('finance.metode_pembayaran.view', 'metode-pembayaran'))

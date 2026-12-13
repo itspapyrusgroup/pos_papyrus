@@ -149,6 +149,7 @@ return [
         ['kode' => 'konfigurasi.role_user.create', 'modul' => 'konfigurasi.role_user', 'aksi' => 'create', 'label' => 'Tambah Role User'],
         ['kode' => 'konfigurasi.role_user.update', 'modul' => 'konfigurasi.role_user', 'aksi' => 'update', 'label' => 'Ubah Role User'],
         ['kode' => 'konfigurasi.role_user.delete', 'modul' => 'konfigurasi.role_user', 'aksi' => 'delete', 'label' => 'Hapus Role User'],
+        ['kode' => 'konfigurasi.api_klien.manage', 'modul' => 'konfigurasi.api_klien', 'aksi' => 'update', 'label' => 'Kelola Token API Aplikasi Eksternal'],
 
         ['kode' => 'persediaan.barang_jasa.read', 'modul' => 'persediaan.barang_jasa', 'aksi' => 'read', 'label' => 'Lihat Barang/Jasa'],
         ['kode' => 'persediaan.barang_jasa.create', 'modul' => 'persediaan.barang_jasa', 'aksi' => 'create', 'label' => 'Tambah Barang/Jasa'],
@@ -413,6 +414,8 @@ return [
         'konfigurasi.karyawan.edit' => 'konfigurasi.karyawan.update',
         'konfigurasi.karyawan.update' => 'konfigurasi.karyawan.update',
         'konfigurasi.karyawan.destroy' => 'konfigurasi.karyawan.delete',
+        'konfigurasi.api-klien' => 'konfigurasi.api_klien.manage',
+        'konfigurasi.api-klien.*' => 'konfigurasi.api_klien.manage',
         'konfigurasi.role-karyawan' => 'konfigurasi.role_user.read',
         'konfigurasi.role-karyawan.create' => 'konfigurasi.role_user.create',
         'konfigurasi.role-karyawan.store' => 'konfigurasi.role_user.create',
