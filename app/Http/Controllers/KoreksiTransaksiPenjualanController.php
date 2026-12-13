@@ -48,6 +48,13 @@ class KoreksiTransaksiPenjualanController extends Controller
         $booking = $order
             ? BookingStudio::query()->where('pesanan_penjualan_id', $order->id)->latest('id')->first()
             : null;
+        $voucherOptions = $order
+            ? app(\App\Services\PromoKetersediaan::class)->voucherEntries(
+                (int) $order->cabang_id,
+                (float) $order->items->where('is_void', false)->sum('subtotal'),
+                now()
+            )
+            : [];
 
         return view('pages.pos.koreksi-transaksi-penjualan', [
             'activeCabang' => $activeCabangId > 0 ? Cabang::query()->find($activeCabangId) : null,
@@ -56,6 +63,7 @@ class KoreksiTransaksiPenjualanController extends Controller
             'cabangFilterId' => $lookupCabangId,
             'order' => $order,
             'booking' => $booking,
+            'voucherOptions' => $voucherOptions,
             'paketOptions' => Paket::query()
                 ->where('status', true)
                 ->orderBy('nama')
@@ -68,8 +76,13 @@ class KoreksiTransaksiPenjualanController extends Controller
     public function update(Request $request, PesananPenjualan $pesananPenjualan): RedirectResponse
     {
         $this->ensureCabangAccessible((int) $pesananPenjualan->cabang_id);
+        $kantongOrderId = KantongOrder::query()
+            ->where('pesanan_penjualan_id', (int) $pesananPenjualan->id)
+            ->value('id');
 
         $data = $request->validate([
+            'no_ko' => ['required', 'string', 'max:30', Rule::unique('kantong_order', 'nomor_ko')->ignore($kantongOrderId)],
+            'voucher_kode' => ['nullable', 'string', 'max:40'],
             'customer_name' => ['required', 'string', 'max:150'],
             'customer_phone' => ['required', 'string', 'max:20', 'regex:/^\d+$/'],
             'customer_address' => ['nullable', 'string'],
@@ -201,6 +214,20 @@ class KoreksiTransaksiPenjualanController extends Controller
 
             // Use the corrected branch for newly added package lines and their stock reservation.
             $order->cabang_id = $targetCabangId;
+            $kantongOrder = KantongOrder::query()
+                ->where('pesanan_penjualan_id', (int) $order->id)
+                ->lockForUpdate()
+                ->first();
+            if (!$kantongOrder) {
+                throw ValidationException::withMessages([
+                    'no_ko' => ['Data KO untuk transaksi ini tidak ditemukan.'],
+                ]);
+            }
+            $kantongOrder->update([
+                'nomor_ko' => trim((string) $data['no_ko']),
+                'cabang_id' => $targetCabangId,
+                'updated_at' => $editedAt,
+            ]);
 
             $removeItemIds = [];
             foreach ($activeItems as $item) {
@@ -363,10 +390,65 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ]);
             }
 
-            $activeItemTotal = (float) PesananPenjualanItem::query()
+            $itemTotal = (float) PesananPenjualanItem::query()
                 ->where('pesanan_penjualan_id', (int) $order->id)
                 ->where('is_void', false)
                 ->sum('subtotal');
+
+            $oldPromoCode = trim((string) $order->promo_kode);
+            $oldPromoSource = strtoupper(trim((string) $order->promo_sumber));
+            $oldVoucherCode = $oldPromoSource === 'VOUCHER' ? $oldPromoCode : '';
+            $selection = trim((string) ($data['voucher_kode'] ?? '__KEEP__'));
+            $newPromoCode = $oldPromoCode;
+            $newPromoSource = $oldPromoSource;
+            $promoDiscount = min(max((float) $order->diskon_otomatis, 0), $itemTotal);
+
+            if ($selection === '__REMOVE__') {
+                $newPromoCode = '';
+                $newPromoSource = '';
+                $promoDiscount = 0;
+            } elseif ($selection !== '__KEEP__' && $selection !== '') {
+                $voucherEntry = collect(app(\App\Services\PromoKetersediaan::class)->voucherEntries(
+                    $targetCabangId,
+                    $itemTotal,
+                    now()
+                ))->first(fn (array $entry) => strtoupper((string) $entry['kode']) === strtoupper($selection));
+
+                if (!$voucherEntry || empty($voucherEntry['layak'])) {
+                    throw ValidationException::withMessages([
+                        'voucher_kode' => ['Voucher tidak aktif atau tidak memenuhi syarat tanggal, cabang, minimum pembelian, jam/hari aktif, atau kuota.'],
+                    ]);
+                }
+
+                $newPromoCode = (string) $voucherEntry['kode'];
+                $newPromoSource = 'VOUCHER';
+                $promoDiscount = min((float) $voucherEntry['diskon_hitung'], $itemTotal);
+            }
+
+            if ($oldVoucherCode !== '' && strtoupper($oldVoucherCode) !== strtoupper($newPromoSource === 'VOUCHER' ? $newPromoCode : '')) {
+                $oldVoucher = \App\Models\VoucherPromosi::query()
+                    ->where('kode', $oldVoucherCode)
+                    ->lockForUpdate()
+                    ->first();
+                if ($oldVoucher && (int) $oldVoucher->terpakai > 0) {
+                    $oldVoucher->decrement('terpakai');
+                }
+            }
+            if ($newPromoSource === 'VOUCHER'
+                && strtoupper($newPromoCode) !== strtoupper($oldVoucherCode)) {
+                \App\Models\VoucherPromosi::query()
+                    ->where('kode', $newPromoCode)
+                    ->lockForUpdate()
+                    ->increment('terpakai');
+            }
+
+            $noteLines = preg_split('/\\R/', trim((string) ($data['catatan'] ?? ''))) ?: [];
+            $noteLines = array_values(array_filter($noteLines, fn (string $line) => !str_starts_with(trim($line), 'Promo dipakai:')));
+            if ($newPromoCode !== '' && $promoDiscount > 0) {
+                $noteLines[] = 'Promo dipakai: ' . $newPromoCode . ' (diskon Rp ' . number_format($promoDiscount, 0, ',', '.') . ')';
+            }
+            $updatedNote = trim(implode(PHP_EOL, $noteLines));
+            $newTotal = max($itemTotal - $promoDiscount, 0);
 
             $paidTotal = (float) PembayaranPenjualan::query()
                 ->where('pesanan_penjualan_id', (int) $order->id)
@@ -376,17 +458,20 @@ class KoreksiTransaksiPenjualanController extends Controller
                 'customer_name' => trim((string) $data['customer_name']),
                 'customer_phone' => trim((string) $data['customer_phone']),
                 'customer_address' => $data['customer_address'] ?? null,
-                'catatan' => $data['catatan'] ?? null,
+                'catatan' => $updatedNote !== '' ? $updatedNote : null,
                 'cs1_user_id' => $data['cs1_user_id'] ?? null,
                 'cs2_user_id' => $data['cs2_user_id'] ?? null,
                 'spv_user_id' => $data['spv_user_id'] ?? null,
                 'kasir_user_id' => $data['kasir_user_id'] ?? null,
                 'fotografer_user_id' => $data['fotografer_user_id'] ?? null,
                 'cabang_id' => $targetCabangId,
-                'total' => $activeItemTotal,
+                'total' => $newTotal,
+                'diskon_otomatis' => $promoDiscount,
+                'promo_kode' => $newPromoCode !== '' ? $newPromoCode : null,
+                'promo_sumber' => $newPromoSource !== '' ? $newPromoSource : null,
                 'paid_total' => $paidTotal,
-                'balance' => max($activeItemTotal - $paidTotal, 0),
-                'status_pembayaran' => $this->resolvePaymentStatus($activeItemTotal, $paidTotal),
+                'balance' => max($newTotal - $paidTotal, 0),
+                'status_pembayaran' => $this->resolvePaymentStatus($newTotal, $paidTotal),
                 'updated_at' => $editedAt,
             ]);
 
@@ -433,11 +518,8 @@ class KoreksiTransaksiPenjualanController extends Controller
             ]);
         });
 
-        $noKo = $pesananPenjualan->kantongOrder?->nomor_ko
-            ?? KantongOrder::query()->where('pesanan_penjualan_id', $pesananPenjualan->id)->value('nomor_ko');
-
         return redirect()
-            ->route('koreksi-transaksi-penjualan', ['no_ko' => $noKo, 'cabang_id' => (int) $data['cabang_id']])
+            ->route('koreksi-transaksi-penjualan', ['no_ko' => trim((string) $data['no_ko']), 'cabang_id' => (int) $data['cabang_id']])
             ->with('success', 'Koreksi transaksi berhasil disimpan.');
     }
 

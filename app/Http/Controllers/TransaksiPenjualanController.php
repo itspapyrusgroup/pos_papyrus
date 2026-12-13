@@ -1831,6 +1831,9 @@ class TransaksiPenjualanController extends Controller
                                         'promo_kode' => ['Voucher tidak valid untuk item/total KO ini atau diskonnya bernilai nol.'],
                                     ]);
                                 }
+                                // The discount was recalculated against all items on this KO,
+                                // so pass that order-level amount to the append/save routine too.
+                                $promoDiskonOrderLevel = $promoDistribusiKeItem ? 0.0 : $promoDiskon;
                             }
                             if (!empty($validated['tanggal_selesai'])) {
                                 $ko->update([
@@ -1882,10 +1885,10 @@ class TransaksiPenjualanController extends Controller
                             }
 
                             $removeOtp = $this->resolveRemoveOtpForExistingItems($pesanan, $validated);
+                            $promoLamaSumber = $pesanan->promo_sumber;
+                            $promoLamaKode = $pesanan->promo_kode;
                             $this->appendToExistingOrder($pesanan, $validated, $itemPayload, $paidTambahan, $promoDiskonOrderLevel, $promoDiskon, $promoDistribusiKeItem, $currentUserId, (int) $shiftKasir->id, $transactionAt, $validated['existing_items'] ?? [], $removeOtp);
-                            if ($promoDiskon > 0) {
-                                $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
-                            }
+                            $this->syncPromoUsage($promoLamaSumber, $promoLamaKode, $pesanan->promo_sumber, $pesanan->promo_kode);
 
                             $response = [
                                 'message' => empty($itemPayload)
@@ -1916,9 +1919,7 @@ class TransaksiPenjualanController extends Controller
                 }
 
                 $pesananBaru = $this->createNewOrder($validated, $templateHargaId, $itemPayload, $paidTambahan, $koInput, $promoDiskonOrderLevel, $promoDiskon, $promoDistribusiKeItem, $currentUserId, (int) $shiftKasir->id, $transactionAt);
-                if ($promoDiskon > 0) {
-                    $this->markPromoAsUsed($validated['promo_sumber'] ?? null, $validated['promo_kode'] ?? null);
-                }
+                $this->syncPromoUsage(null, null, $pesananBaru->promo_sumber, $pesananBaru->promo_kode);
 
                 $response = [
                     'message' => 'Transaksi berhasil disimpan',
@@ -2254,7 +2255,10 @@ class TransaksiPenjualanController extends Controller
         }
         if ($promoDiskonTotal > 0) {
             $promoInfo = 'Promo dipakai: ' . ($validated['promo_kode'] ?? '-') . ' (diskon Rp ' . number_format($promoDiskonTotal, 0, ',', '.') . ')';
-            $gabungCatatan = $gabungCatatan === '' ? $promoInfo : ($gabungCatatan . PHP_EOL . $promoInfo);
+            $catatanLines = preg_split('/\\R/', $gabungCatatan) ?: [];
+            $catatanLines = array_values(array_filter($catatanLines, fn (string $line) => !str_starts_with(trim($line), 'Promo dipakai:')));
+            $catatanLines[] = $promoInfo;
+            $gabungCatatan = trim(implode(PHP_EOL, $catatanLines));
         }
 
         $shiftKasirBaru = $pesanan->shift_kasir_id ?: $shiftKasirId;
@@ -3031,17 +3035,33 @@ class TransaksiPenjualanController extends Controller
         return $allow;
     }
 
-    private function markPromoAsUsed(?string $sumber, ?string $kode): void
+    private function syncPromoUsage(?string $oldSource, ?string $oldCode, ?string $newSource, ?string $newCode): void
     {
-        if (!$sumber || !$kode) {
+        $oldCode = strtoupper(trim((string) $oldCode));
+        $newCode = strtoupper(trim((string) $newCode));
+        $oldIsVoucher = strtoupper(trim((string) $oldSource)) === 'VOUCHER' && $oldCode !== '';
+        $newIsVoucher = strtoupper(trim((string) $newSource)) === 'VOUCHER' && $newCode !== '';
+
+        if ($oldIsVoucher && $newIsVoucher && $oldCode === $newCode) {
             return;
         }
 
-        if ($sumber === 'VOUCHER') {
-            $voucher = VoucherPromosi::query()->where('kode', $kode)->lockForUpdate()->first();
-            if ($voucher) {
-                $voucher->increment('terpakai');
+        if ($oldIsVoucher) {
+            $oldVoucher = VoucherPromosi::query()->where('kode', $oldCode)->lockForUpdate()->first();
+            if ($oldVoucher && (int) $oldVoucher->terpakai > 0) {
+                $oldVoucher->decrement('terpakai');
             }
+        }
+
+        if ($newIsVoucher) {
+            $newVoucher = VoucherPromosi::query()->where('kode', $newCode)->lockForUpdate()->first();
+            if (!$newVoucher) {
+                throw ValidationException::withMessages(['promo_kode' => ['Voucher tidak ditemukan.']]);
+            }
+            if ($newVoucher->kuota !== null && (int) $newVoucher->terpakai >= (int) $newVoucher->kuota) {
+                throw ValidationException::withMessages(['promo_kode' => ['Kuota voucher sudah habis.']]);
+            }
+            $newVoucher->increment('terpakai');
         }
     }
 
