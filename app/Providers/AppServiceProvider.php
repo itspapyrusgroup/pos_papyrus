@@ -31,6 +31,12 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
+        RateLimiter::for('api-klien', function (Request $request) {
+            $klien = $request->attributes->get('api_klien');
+
+            return Limit::perMinute(max(1, (int) config('sync.api_klien_rate_limit', 120)))->by($klien ? 'klien:' . $klien->id : (string) $request->ip());
+        });
+
         Paginator::useBootstrapFive();
     }
 }

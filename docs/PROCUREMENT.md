@@ -157,3 +157,12 @@ Migrasi: `2026_12_13_000001_create_procurement_budget_table`, `2026_12_13_000002
 - **Kode PO per badan usaha**: Pengaturan → Kode PO per Badan Usaha. Huruf/angka (maks 10), unik, kosong = kode perusahaan. Hanya memengaruhi nomor PO berikutnya.
 - **Pratinjau budget di form PR**: endpoint `pr.jalur` kini juga mengembalikan `budget` (pagu, terpakai, sisa, lewat, mode) lewat `BudgetService::cekRencana()`; ditampilkan di bawah total estimasi. Tanpa pagu tidak ada tampilan.
 - Tanpa migrasi baru.
+
+## API baca-saja untuk aplikasi eksternal (`/api/v1`)
+
+Terpisah dari modul Purchasing (tidak ada endpoint pengadaan). Autentikasi token Bearer per aplikasi (tabel `api_klien`, hanya hash sha256 yang disimpan), dibatasi cabang, rate limit `API_KLIEN_RATE_LIMIT` (default 120/menit/token).
+
+- Kelola token: `php artisan api:klien buat "Nama" --cabang=1 --cabang=2 [--hari=90]`, `api:klien daftar`, `api:klien cabut <id>`, `api:klien aktifkan <id>`. Token tampil sekali saat dibuat.
+- `GET /api/v1/penjualan` — filter `dari`, `sampai` (Y-m-d), `cabang_id`, `status_pembayaran`, `updated_since`, `termasuk_void=1`, `per_page` (maks 200), `page`. Urut `updated_at` naik, cocok untuk tarik berkala.
+- `GET /api/v1/penjualan/{nomor_so}` — satu transaksi dengan item dan pembayaran.
+- Header: `Authorization: Bearer <token>`. Data dilayani dari database node tempat API berjalan; untuk data seluruh cabang jalankan di `cloud_center`.

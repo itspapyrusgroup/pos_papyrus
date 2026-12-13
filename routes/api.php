@@ -9,3 +9,9 @@ Route::middleware(['sync.ip', 'throttle:sync-api'])->group(function () {
     Route::get('/sync/bootstrap/master', [SyncBootstrapController::class, 'master'])->name('api.sync.bootstrap.master');
     Route::post('/sync/pull/master', [SyncBootstrapController::class, 'masterIncremental'])->name('api.sync.pull.master');
 });
+
+// API baca-saja untuk aplikasi eksternal (token per aplikasi: php artisan api:klien buat "Nama").
+Route::prefix('v1')->middleware(['api.klien', 'throttle:api-klien'])->group(function () {
+    Route::get('/penjualan', [\App\Http\Controllers\Api\V1\PenjualanController::class, 'index'])->name('api.v1.penjualan.index');
+    Route::get('/penjualan/{nomorSo}', [\App\Http\Controllers\Api\V1\PenjualanController::class, 'show'])->name('api.v1.penjualan.show');
+});
