@@ -8,6 +8,10 @@
       <div class="pp-kpi"><div><div class="judul">Berhasil diimpor</div><div class="nilai" style="color:#059669">{{ $hasil['dibuat'] }}</div></div></div>
       <div class="pp-kpi"><div><div class="judul">Dilewati / bermasalah</div><div class="nilai" style="color:#b45309">{{ $hasil['dilewati'] }}</div></div></div>
       <div class="pp-kpi"><div><div class="judul">Supplier baru dibuat</div><div class="nilai">{{ $hasil['pemasok_baru'] }}</div></div></div>
+      @if($hasil['jenis'] === 'riwayat')
+        <div class="pp-kpi"><div><div class="judul">Barang baru dibuat</div><div class="nilai">{{ $hasil['barang_baru'] ?? 0 }}</div></div></div>
+        <div class="pp-kpi"><div><div class="judul">Masuk riwayat harga</div><div class="nilai">{{ $hasil['riwayat'] ?? $hasil['dibuat'] }}</div></div></div>
+      @endif
     </div>
   </div>
   <div class="pp-card p-0 table-responsive">

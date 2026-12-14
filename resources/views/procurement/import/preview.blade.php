@@ -21,6 +21,9 @@
       @endforeach
       @if($jenis === 'riwayat')
         <div class="col-6 col-md-3"><label class="form-label">Tahun bila tanggal tanpa tahun</label><input type="number" name="tahun" class="form-control" value="{{ $opsi['tahun'] }}" min="2000" max="2100"></div>
+        <div class="col-12 col-md-6"><label class="form-label d-block">Barang yang belum ada di master</label>
+          <input type="hidden" name="buat_barang" value="0"><div class="form-check"><input class="form-check-input" type="checkbox" name="buat_barang" value="1" id="buatBarang" @checked($opsi['buat_barang'])><label class="form-check-label" for="buatBarang">Buat barang baru di master (tanpa ini, barang tak dikenal dilewati)</label></div></div>
+        <div class="col-6 col-md-3"><label class="form-label">Dicentang otomatis bila muncul ≥ (kali)</label><input type="number" name="min_frekuensi" class="form-control" value="{{ $opsi['min_frekuensi'] }}" min="1" max="50"></div>
         <div class="col-6 col-md-3"><label class="form-label">Badan usaha bila kolom kosong</label><select name="perusahaan_id" class="form-select"><option value="">— tidak ada —</option>@foreach($perusahaan as $p)<option value="{{ $p->id }}" @selected(($opsi['perusahaan_id'] ?? null) == $p->id)>{{ $p->kode }}</option>@endforeach</select></div>
       @endif
       <div class="col-12"><button class="pp-btn pp-ghost" type="submit"><i class="bi bi-arrow-repeat"></i> Perbarui Preview</button></div>
@@ -34,7 +37,7 @@
 
     <form method="POST" action="{{ route('procurement.import.proses', $token) }}" data-konfirmasi="Simpan baris yang dicentang? Aksi ini tidak dapat dibatalkan otomatis.">
       @csrf
-      <input type="hidden" name="sheet" value="{{ $sheet }}"><input type="hidden" name="tahun" value="{{ $opsi['tahun'] }}"><input type="hidden" name="perusahaan_id" value="{{ $opsi['perusahaan_id'] }}">
+      <input type="hidden" name="sheet" value="{{ $sheet }}"><input type="hidden" name="tahun" value="{{ $opsi['tahun'] }}"><input type="hidden" name="perusahaan_id" value="{{ $opsi['perusahaan_id'] }}"><input type="hidden" name="buat_barang" value="{{ $opsi['buat_barang'] ? 1 : 0 }}"><input type="hidden" name="min_frekuensi" value="{{ $opsi['min_frekuensi'] }}">
       @foreach($peta as $k => $i)<input type="hidden" name="peta[{{ $k }}]" value="{{ $i }}">@endforeach
       <div class="table-responsive" style="max-height:560px">
         <table class="table table-sm align-middle">

@@ -17,7 +17,7 @@
     <div class="d-flex flex-wrap gap-2">@foreach($jenis as $k => $l)<a class="pp-btn pp-ghost" href="{{ route('procurement.import.template', $k) }}"><i class="bi bi-download"></i> {{ $l }}</a>@endforeach</div>
     <ul class="pp-muted mt-3 mb-0 ps-3">
       <li><b>Master Supplier:</b> nama yang sama/mirip dengan supplier yang sudah ada ditandai duplikat ("Shoopee" = "SHOPEE"; awalan PT/CV/UD/Toko diabaikan) dan tidak dibuat ulang.</li>
-      <li><b>Riwayat Pembelian:</b> masuk ke riwayat harga sebagai harga awal; <u>tidak</u> membuat PO maupun mutasi stok. Barang dicocokkan ke master barang POS lewat kode atau nama persis; barang yang tidak cocok dilaporkan dan dilewati.</li>
+      <li><b>Riwayat Pembelian:</b> masuk ke riwayat harga sebagai harga awal; <u>tidak</u> membuat PO maupun mutasi stok. Barang dicocokkan ke master barang POS lewat kode atau nama persis; barang yang tidak ada di master bisa dibuat otomatis (opsi di preview; nama sama dirapikan jadi satu barang, satuan dan kategori diambil dari berkas). Baris tanpa harga hanya mengisi master supplier dan barang. Berkas "perencanaan pembelian" (banyak blok, header berulang, baris TOTAL) dibaca otomatis.</li>
       <li><b>Tanggal:</b> mendukung dd/mm/yyyy, d/m, "4 Mei 2026", dan serial Excel. Tanggal ambigu (mis. 04/05/2026) diasumsikan dd/mm dan ditandai untuk dicek.</li>
     </ul>
   </div>

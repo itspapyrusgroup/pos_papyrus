@@ -168,3 +168,12 @@ Terpisah dari modul Purchasing (tidak ada endpoint pengadaan). Autentikasi token
 - Header: `Authorization: Bearer <token>`. Data dilayani dari database node tempat API berjalan; untuk data seluruh cabang jalankan di `cloud_center`.
 
 **Kelola token lewat web:** menu Konfigurasi → API Aplikasi Eksternal (izin `konfigurasi.api_klien.manage`; otomatis dimiliki Super Admin, role lain diberi lewat Role Karyawan). Tambah/ubah/nonaktifkan/hapus aplikasi, batasi cabang, set kedaluwarsa, dan ganti token. Token hanya tampil sekali. Menu Konfigurasi hanya tersedia di node `cloud_center`. Perintah `php artisan api:klien` tetap bisa dipakai.
+
+## Import riwayat: format perencanaan pembelian (supplier + barang + riwayat harga)
+
+Menu Import Data → Riwayat Pembelian. Selain tabel datar, kini membaca berkas "perencanaan pembelian" (banyak blok, header berulang, baris TOTAL, supplier/tgl PO/no PO hanya di baris pertama tiap PO): header ulang dan TOTAL dibuang, sel kosong diisi dari baris atasnya dalam blok yang sama, ditambah kolom "Tanggal Efektif" (tgl PO, bila kosong tgl pengajuan).
+
+- **Supplier:** ejaan sama/mirip digabung jadi satu ("PRINMATE"="PRINTMATE", "SAEatk"="SAE ATK", "TUNGGAL BERKAH"="…SELALU"); dicocokkan dulu ke supplier yang sudah ada. Nama placeholder (`ONLINE`, `XYZ`, `LAINNYA`, kosong — daftar di `config/procurement.php → import.supplier_abaikan`) bukan supplier: barangnya tetap diisi, riwayat harga dilewati. Shopee/Tokopedia/dst. bertipe Marketplace.
+- **Barang:** opsi "Buat barang baru di master" (default aktif). Nama dirapikan (huruf besar, spasi, catatan seperti "(untuk SMB)", "(URGENT)", "=2ROLL" dibuang; baris "(CANCEL)" dan status cancel/batal dilewati) lalu satu nama = satu barang. Hanya barang yang muncul ≥ N kali (default 2) yang dibuat; barang jarang dilewati bersama riwayat harganya, tetapi suppliernya tetap diisi. Kategori diambil dari kolom kategori (dibuat bila belum ada, tipe BARANG), satuan dibakukan (BTL→BOTOL, MTR→METER, dst.), harga default = harga beli terbaru di berkas, kode `BRG-00001`, `track_stok` aktif.
+- **Tanpa harga** (mis. berkas permintaan): hanya mengisi master supplier dan barang. Tanggal/qty kosong pada baris berharga juga menurunkannya menjadi "hanya master" (peringatan), bukan error.
+- Tidak membuat PO maupun mutasi stok. Impor ulang aman: supplier/barang yang sudah ada tidak dibuat ulang dan riwayat terdeteksi duplikat.

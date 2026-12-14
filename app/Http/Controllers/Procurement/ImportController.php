@@ -164,6 +164,9 @@ class ImportController extends Controller
         return [
             'tahun' => max(2000, min(2100, (int) ($request->input('tahun') ?: now()->year))),
             'perusahaan_id' => $request->integer('perusahaan_id') ?: null,
+            // Pertama kali dibuka (belum ada pemetaan terkirim) membuat barang baru aktif secara default.
+            'buat_barang' => $request->has('peta') || $request->has('buat_barang') ? $request->boolean('buat_barang') : true,
+            'min_frekuensi' => max(1, min(50, (int) ($request->input('min_frekuensi') ?: 2))),
         ];
     }
 }

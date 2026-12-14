@@ -40,19 +40,22 @@ class ImportService
             'top' => ['Term of payment', false, ['top', 'termofpayment', 'termin', 'pembayaran']],
         ],
         'riwayat' => [
-            'tanggal' => ['Tanggal', true, ['tanggal', 'tgl', 'date', 'tanggalpembelian', 'tglbeli', 'tglpo']],
+            'tanggal' => ['Tanggal', true, ['tanggalefektif', 'tanggal', 'tgl', 'date', 'tanggalpembelian', 'tglbeli', 'tglpo', 'tanggalpesan', 'tglpesan']],
             'supplier' => ['Supplier', true, ['supplier', 'namasupplier', 'pemasok', 'vendor', 'toko']],
             'barang' => ['Kode / nama barang', true, ['kodebarang', 'kode', 'sku', 'barang', 'namabarang', 'item', 'namaitem', 'produk']],
             'qty' => ['Qty', true, ['qty', 'jumlah', 'kuantitas', 'jml']],
             'satuan' => ['Satuan', false, ['satuan', 'unit', 'uom']],
-            'harga' => ['Harga satuan', true, ['harga', 'hargasatuan', 'hargabeli', 'price', 'hargaunit']],
+            'harga' => ['Harga satuan (kosong = hanya isi master)', false, ['harga', 'hargasatuan', 'hargabeli', 'price', 'hargaunit']],
             'nomor_po' => ['No. PO / nota', false, ['nopo', 'nomorpo', 'po', 'nonota', 'nota', 'noinvoice', 'invoice', 'nomor']],
-            'badan_usaha' => ['Badan usaha (kode)', false, ['badanusaha', 'bu', 'entitas', 'perusahaan', 'kodebu']],
+            'badan_usaha' => ['Badan usaha (kode/nama)', false, ['badanusaha', 'bu', 'entitas', 'perusahaan', 'kodebu']],
+            'kategori' => ['Kategori barang (Supplies/Bahan Baku)', false, ['kategori', 'kategoribarang', 'kategorisuppliesbahanbaku', 'jenisbarang']],
+            'status' => ['Status (baris dibatalkan dilewati)', false, ['status', 'statuspermintaan']],
         ],
     ];
 
-    public function __construct(private TanggalParser $tanggal)
+    public function __construct(private TanggalParser $tanggal, private ?MasterBarangImporter $master = null)
     {
+        $this->master ??= new MasterBarangImporter();
     }
 
     // ───────────────────────── Baca berkas ─────────────────────────
@@ -85,7 +88,8 @@ class ImportService
                 if ($v instanceof \PhpOffice\PhpSpreadsheet\RichText\RichText) {
                     $v = $v->getPlainText();
                 }
-                $baris[] = is_string($v) ? trim($v) : $v;
+                $v = is_string($v) ? trim($v) : $v;
+                $baris[] = $v;
                 $isi = $isi || ($v !== null && $v !== '');
             }
             if ($isi) {
@@ -100,9 +104,80 @@ class ImportService
             $kunci = array_key_first($semua);
             $header = array_map(fn ($h) => trim((string) $h), $semua[$kunci]);
             unset($rows[$kunci]);
+
+            $hn = array_map(fn ($h) => self::norm($h), $header);
+            if (in_array('tglpo', $hn, true) || in_array('tglpengajuan', $hn, true)) {
+                [$rows, $header] = $this->ratakanBlok($rows, $header, $hn);
+            }
         }
 
         return ['sheets' => $sheets, 'header' => $header, 'rows' => array_slice($rows, 0, self::MAKS_BARIS, true)];
+    }
+
+    /**
+     * Format "perencanaan pembelian": satu sheet berisi banyak blok (header diulang, baris TOTAL, supplier/tgl PO/no PO hanya di baris pertama
+     * tiap PO). Diratakan menjadi tabel biasa: header ulang dan baris TOTAL dibuang, sel kosong diisi dari baris atasnya dalam blok yang sama,
+     * dan ditambah kolom "Tanggal Efektif" (tgl PO, bila kosong tgl pengajuan).
+     *
+     * @param array<int,array> $rows nomor baris Excel => sel
+     * @return array{0: array<int,array>, 1: string[]}
+     */
+    private function ratakanBlok(array $rows, array $header, array $hn): array
+    {
+        $idx = fn (array $names) => collect($names)->map(fn ($n) => array_search($n, $hn, true))->first(fn ($i) => $i !== false);
+        $kSup = $idx(['namasupplier', 'supplier']);
+        $kBarang = $idx(['namabarang', 'namaitem', 'barang']);
+        $kPo = $idx(['tglpo']);
+        $kNoPo = $idx(['nopo']);
+        $kAju = $idx(['tglpengajuan']);
+        $isi = array_values(array_filter([$kAju, $kSup, $kPo, $kNoPo], fn ($i) => $i !== null && $i !== false));
+        if ($kBarang === null || $kBarang === false) {
+            return [$rows, $header];
+        }
+
+        $t = fn ($v) => $v instanceof \DateTimeInterface ? $v->format('Y-m-d') : trim((string) ($v ?? ''));
+        $kosong = fn ($v) => $t($v) === '';
+        $out = [];
+        $bawa = [];
+        $prev = null;
+        foreach ($rows as $no => $baris) {
+            if ($prev !== null && $no !== $prev + 1) {
+                $bawa = []; // ada baris kosong → blok baru
+            }
+            $prev = $no;
+
+            $sama = 0;
+            foreach ($hn as $i => $h) {
+                if ($h !== '' && self::norm($t($baris[$i] ?? null)) === $h) {
+                    $sama++;
+                }
+            }
+            $supTeks = $kSup !== null && $kSup !== false ? $t($baris[$kSup] ?? null) : '';
+            if ($sama >= 3 || preg_match('/^total\b/i', $supTeks) || $kosong($baris[$kBarang] ?? null)) {
+                $bawa = [];
+                continue;
+            }
+
+            if ($kSup !== null && $kSup !== false && !$kosong($baris[$kSup] ?? null) && isset($bawa[$kSup]) && self::kunciNama($t($bawa[$kSup])) !== self::kunciNama($supTeks)) {
+                unset($bawa[$kPo], $bawa[$kNoPo]); // supplier berganti → tgl PO/no PO sebelumnya tidak berlaku
+            }
+            foreach ($isi as $i) {
+                if ($kosong($baris[$i] ?? null)) {
+                    if (isset($bawa[$i])) {
+                        $baris[$i] = $bawa[$i];
+                    }
+                } else {
+                    $bawa[$i] = $baris[$i];
+                }
+            }
+
+            $efektif = $kPo !== null && $kPo !== false && !$kosong($baris[$kPo] ?? null) ? $baris[$kPo] : ($kAju !== null && $kAju !== false ? ($baris[$kAju] ?? null) : null);
+            $baris[count($header)] = $efektif;
+            $out[$no] = $baris;
+        }
+        $header[] = 'Tanggal Efektif';
+
+        return [$out, $header];
     }
 
     public static function norm(string $s): string
@@ -169,6 +244,9 @@ class ImportService
 
     private function angka(mixed $v): ?float
     {
+        if ($v instanceof \DateTimeInterface) {
+            return null; // sel berformat tanggal bukan angka (salah petakan atau salah format)
+        }
         if (is_numeric($v)) {
             return (float) $v;
         }
@@ -265,9 +343,50 @@ class ImportService
         return $out;
     }
 
+    /** Nama supplier placeholder ("ONLINE", "XYZ", "LAINNYA") bukan supplier sebenarnya. */
+    private function supplierAbaikan(string $nama): bool
+    {
+        return $nama === '' || in_array(preg_replace('/[^a-z0-9\-]/', '', mb_strtolower($nama)), (array) config('procurement.import.supplier_abaikan', []), true);
+    }
+
+    /** Kelompokkan ejaan supplier yang sama/mirip ke satu kunci (mis. "PRINMATE"/"PRINTMATE", "SAEATK"/"SAE ATK", "TUNGGAL BERKAH"/"...SELALU"). */
+    private function kelompokSupplier(string $nama, array &$wakil): string
+    {
+        $k = self::kunciNama($nama);
+        foreach ($wakil as $rk => $_) {
+            if ($rk === $k) {
+                return $rk;
+            }
+            $kecil = min(strlen($k), strlen($rk));
+            if ($kecil >= 5) {
+                similar_text($k, $rk, $persen);
+                if ($persen >= 85 || levenshtein($k, $rk) <= 1) {
+                    return $rk;
+                }
+            }
+            if ($kecil >= 6 && (str_starts_with($k, $rk) || str_starts_with($rk, $k))) {
+                return $rk;
+            }
+        }
+        $wakil[$k] = true;
+
+        return $k;
+    }
+
+    private function terbanyak(array $hitung): string
+    {
+        uksort($hitung, fn ($a, $b) => $hitung[$b] <=> $hitung[$a] ?: strlen($b) <=> strlen($a));
+
+        return (string) array_key_first($hitung);
+    }
+
     private function analisisRiwayat(array $rows, array $peta, array $opsi): array
     {
         $tahun = (int) ($opsi['tahun'] ?? now()->year);
+        $buatBarang = !empty($opsi['buat_barang']);
+        $minFrekuensi = max(1, (int) ($opsi['min_frekuensi'] ?? 2));
+        $marketplace = array_map(fn ($m) => self::kunciNama($m), (array) config('procurement.import.marketplace', []));
+
         $indeksPemasok = $this->indeksPemasok();
         $produkKode = [];
         $produkNama = [];
@@ -277,79 +396,174 @@ class ImportService
         }
         $perusahaan = [];
         foreach (Perusahaan::query()->get(['id', 'kode', 'nama']) as $bu) {
-            $perusahaan[self::norm($bu->kode)] = $bu;
-            $perusahaan[self::norm($bu->nama)] = $bu;
+            $perusahaan[self::kunciNama($bu->kode)] = $bu;
+            $perusahaan[self::kunciNama($bu->nama)] = $bu;
         }
+        $cariBu = function (string $teks) use ($perusahaan) {
+            $k = self::kunciNama($teks);
+            if (isset($perusahaan[$k])) {
+                return $perusahaan[$k];
+            }
+            foreach ($perusahaan as $kk => $bu) {
+                if (strlen($k) >= 5 && strlen($kk) >= 5) {
+                    similar_text($k, $kk, $persen);
+                    if ($persen >= 85 || levenshtein($k, $kk) <= 1) {
+                        return $bu;
+                    }
+                }
+            }
+
+            return null;
+        };
         $buDefault = !empty($opsi['perusahaan_id']) ? Perusahaan::query()->find($opsi['perusahaan_id']) : null;
+
+        // ── Lintasan 1: kumpulkan frekuensi barang dan kelompok supplier di seluruh berkas.
+        $pra = [];
+        $frek = [];
+        $varNama = [];
+        $varSatuan = [];
+        $varKategori = [];
+        $wakil = [];
+        $varSup = [];
+        foreach ($rows as $no => $baris) {
+            $sup = preg_replace('/\s+/', ' ', $this->teks($baris, $peta, 'supplier'));
+            $brgAsli = $this->teks($baris, $peta, 'barang');
+            $brg = MasterBarangImporter::bersihkan($brgAsli);
+            $status = $this->teks($baris, $peta, 'status');
+            $batal = ($status !== '' && preg_match('/cancel|batal|tolak/i', $status) === 1) || preg_match('/\(\s*(cancel|batal)/i', $brgAsli) === 1;
+            $gk = null;
+            if (!$this->supplierAbaikan($sup)) {
+                $gk = $this->kelompokSupplier($sup, $wakil);
+                $varSup[$gk][$sup] = ($varSup[$gk][$sup] ?? 0) + 1;
+            }
+            $kb = MasterBarangImporter::kunciBarang($brg);
+            if (!$batal && $kb !== '') {
+                $frek[$kb] = ($frek[$kb] ?? 0) + 1;
+                $nm = MasterBarangImporter::rapikanNama($brg);
+                $varNama[$kb][$nm] = ($varNama[$kb][$nm] ?? 0) + 1;
+                $st = MasterBarangImporter::bakuSatuan($this->teks($baris, $peta, 'satuan'));
+                if ($st !== '') {
+                    $varSatuan[$kb][$st] = ($varSatuan[$kb][$st] ?? 0) + 1;
+                }
+                $kt = mb_strtoupper($this->teks($baris, $peta, 'kategori'));
+                if ($kt !== '') {
+                    $varKategori[$kb][$kt] = ($varKategori[$kb][$kt] ?? 0) + 1;
+                }
+            }
+            $pra[$no] = ['sup' => $sup, 'gk' => $gk, 'brg' => $brg, 'kb' => $kb, 'batal' => $batal, 'status' => $status];
+        }
+        $namaSupKanonik = array_map(fn ($v) => mb_strtoupper($this->terbanyak($v)), $varSup);
+        $cacheSup = [];
+        $laporSup = [];
 
         $out = [];
         $kandidat = [];
-        $supplierBaru = [];
         foreach ($rows as $no => $baris) {
             $pesan = [];
             $status = 'ok';
+            $jarang = false;
             $ubah = function (string $s) use (&$status) {
                 $urut = ['ok' => 0, 'peringatan' => 1, 'duplikat' => 2, 'error' => 3];
                 if ($urut[$s] > $urut[$status]) {
                     $status = $s;
                 }
             };
+            ['sup' => $namaSup, 'gk' => $gk, 'brg' => $kodeBarang, 'kb' => $kb, 'batal' => $batal] = $pra[$no];
 
-            $tglMentah = $this->sel($baris, $peta, 'tanggal');
-            $p = $this->tanggal->parse($tglMentah, $tahun);
-            if (!$p['tanggal']) {
-                $pesan[] = $p['catatan'];
+            if ($batal) {
+                $pesan[] = 'Dibatalkan (' . $pra[$no]['status'] . ') — dilewati.';
                 $ubah('error');
-            } elseif ($p['ambigu']) {
-                $pesan[] = $p['catatan'];
-                $ubah('peringatan');
-            } elseif ($p['catatan'] && !str_starts_with($p['catatan'], 'Serial')) {
-                $pesan[] = $p['catatan'];
-                $ubah('peringatan');
             }
 
-            $namaSup = $this->teks($baris, $peta, 'supplier');
+            // Harga: kosong = hanya mengisi master supplier/barang (tanpa riwayat harga); angka ≤ 0 = error.
+            $hargaMentah = $this->sel($baris, $peta, 'harga');
+            $harga = $this->angka($hargaMentah);
+            $adaHarga = $hargaMentah instanceof \DateTimeInterface || ($hargaMentah !== null && trim((string) $hargaMentah) !== '');
+            if ($adaHarga && ($harga === null || $harga <= 0)) {
+                $pesan[] = 'Harga harus lebih dari 0.';
+                $ubah('error');
+            }
+            $riwayat = $adaHarga && $harga !== null && $harga > 0;
+
             $pemasok = null;
             $namaPemasokBaru = null;
-            if ($namaSup === '') {
-                $pesan[] = 'Supplier kosong.';
-                $ubah('error');
+            $tanpaSupplier = $gk === null;
+            if ($tanpaSupplier) {
+                $pesan[] = ($namaSup === '' ? 'Supplier kosong' : "Supplier \"{$namaSup}\" tidak spesifik") . ' — hanya barang yang diisi' . ($riwayat ? ', riwayat harga dilewati.' : '.');
+                $ubah('peringatan');
+                $riwayat = false;
             } else {
-                [$pemasok, $jenis] = $this->cariPemasok($namaSup, $indeksPemasok);
+                $kanonik = $namaSupKanonik[$gk];
+                $cacheSup[$gk] ??= $this->cariPemasok($kanonik, $indeksPemasok);
+                [$pemasok, $jenis] = $cacheSup[$gk];
                 if ($pemasok && $jenis === 'mirip') {
                     $pesan[] = "Supplier \"{$namaSup}\" dipetakan ke \"{$pemasok->nama}\" (mirip).";
                     $ubah('peringatan');
+                } elseif ($pemasok && mb_strtoupper($namaSup) !== mb_strtoupper($pemasok->nama)) {
+                    $pesan[] = "Supplier \"{$namaSup}\" = \"{$pemasok->nama}\".";
                 } elseif (!$pemasok) {
-                    $namaPemasokBaru = $namaSup;
-                    $supplierBaru[self::kunciNama($namaSup)] ??= $namaSup;
-                    $pesan[] = 'Supplier baru akan dibuat.';
+                    $namaPemasokBaru = $kanonik;
+                    $pesan[] = 'Supplier baru "' . $kanonik . '" akan dibuat' . (mb_strtoupper($namaSup) !== mb_strtoupper($kanonik) ? " (ejaan \"{$namaSup}\" digabung)." : '.');
                     $ubah('peringatan');
+                    $laporSup[$gk] = true;
                 }
             }
 
-            $kodeBarang = $this->teks($baris, $peta, 'barang');
             $produk = $kodeBarang === '' ? null : ($produkKode[mb_strtolower($kodeBarang)] ?? $produkNama[self::norm($kodeBarang)] ?? null);
+            $produkBaru = null;
+            $infoBaru = null;
             if ($kodeBarang === '') {
                 $pesan[] = 'Barang kosong.';
                 $ubah('error');
             } elseif (!$produk) {
-                $pesan[] = "Barang \"{$kodeBarang}\" tidak ditemukan di master barang POS.";
-                $ubah('error');
+                if ($buatBarang && !$batal) {
+                    $produkBaru = $kb;
+                    $n = $frek[$kb] ?? 1;
+                    $infoBaru = [
+                        'nama' => $this->terbanyak($varNama[$kb] ?? [MasterBarangImporter::rapikanNama($kodeBarang) => 1]),
+                        'satuan' => isset($varSatuan[$kb]) ? $this->terbanyak($varSatuan[$kb]) : null,
+                        'kategori' => isset($varKategori[$kb]) ? $this->terbanyak($varKategori[$kb]) : null,
+                    ];
+                    $jarang = $n < $minFrekuensi;
+                    $pesan[] = $jarang
+                        ? "Barang \"{$infoBaru['nama']}\" hanya muncul {$n}× — barang & riwayat harganya dilewati (supplier tetap diisi). Turunkan batas jumlah muncul untuk membuatnya."
+                        : "Barang baru \"{$infoBaru['nama']}\" akan dibuat (muncul {$n}×).";
+                    $ubah('peringatan');
+                } else {
+                    $pesan[] = "Barang \"{$kodeBarang}\" tidak ditemukan di master barang POS.";
+                    $ubah('error');
+                }
             }
 
+            $tglMentah = $this->sel($baris, $peta, 'tanggal');
+            $p = $this->tanggal->parse($tglMentah, $tahun);
             $qty = $this->angka($this->sel($baris, $peta, 'qty'));
-            if ($qty === null || $qty <= 0) {
-                $pesan[] = 'Qty harus lebih dari 0.';
-                $ubah('error');
+            $tglKosong = $tglMentah === null || trim((string) ($tglMentah instanceof \DateTimeInterface ? 'x' : $tglMentah)) === '';
+            if ($riwayat) {
+                if (!$p['tanggal'] && $tglKosong) {
+                    $pesan[] = 'Tanggal kosong — hanya master yang diisi, riwayat harga dilewati.';
+                    $ubah('peringatan');
+                    $riwayat = false;
+                } elseif (!$p['tanggal']) {
+                    $pesan[] = $p['catatan'];
+                    $ubah('error');
+                } elseif ($p['ambigu'] || ($p['catatan'] && !str_starts_with($p['catatan'], 'Serial'))) {
+                    $pesan[] = $p['catatan'];
+                    $ubah('peringatan');
+                }
             }
-            $harga = $this->angka($this->sel($baris, $peta, 'harga'));
-            if ($harga === null || $harga <= 0) {
-                $pesan[] = 'Harga harus lebih dari 0.';
-                $ubah('error');
+            if ($riwayat && ($qty === null || $qty <= 0)) {
+                $pesan[] = 'Qty kosong/0 — hanya master yang diisi, riwayat harga dilewati.';
+                $ubah('peringatan');
+                $riwayat = false;
+            }
+            if (!$riwayat && !$batal && !$tanpaSupplier && !$adaHarga) {
+                $pesan[] = 'Tanpa harga — tidak masuk riwayat harga.';
+                $ubah('peringatan');
             }
 
             $kodeBu = $this->teks($baris, $peta, 'badan_usaha');
-            $bu = $kodeBu !== '' ? ($perusahaan[self::norm($kodeBu)] ?? null) : $buDefault;
+            $bu = $kodeBu !== '' ? $cariBu($kodeBu) : $buDefault;
             if ($kodeBu !== '' && !$bu) {
                 $pesan[] = "Badan usaha \"{$kodeBu}\" tidak dikenal; dikosongkan.";
                 $ubah('peringatan');
@@ -358,21 +572,24 @@ class ImportService
 
             $data = [
                 'tanggal' => $p['tanggal']?->toDateString(), 'tanggal_mentah' => $tglMentah instanceof \DateTimeInterface ? $tglMentah->format('d/m/Y') : (string) $tglMentah,
-                'supplier' => $namaSup, 'pemasok_id' => $pemasok?->id, 'pemasok_baru' => $namaPemasokBaru,
-                'produk_id' => $produk?->id, 'barang' => $kodeBarang, 'barang_nama' => $produk?->nama,
-                'qty' => $qty, 'harga' => $harga, 'satuan' => $this->teks($baris, $peta, 'satuan') ?: null,
+                'supplier' => $namaSup, 'pemasok_id' => $pemasok?->id, 'pemasok_baru' => $namaPemasokBaru, 'grup_sup' => $gk, 'tanpa_supplier' => $tanpaSupplier,
+                'tipe_key' => $gk !== null && in_array(self::kunciNama($namaSupKanonik[$gk]), $marketplace, true) ? 'MARKETPLACE' : null,
+                'produk_id' => $produk?->id, 'produk_baru' => $produkBaru, 'produk_info' => $infoBaru, 'lewati_barang' => $jarang, 'barang' => $kodeBarang, 'barang_nama' => $produk?->nama ?? $infoBaru['nama'] ?? null,
+                'qty' => $qty, 'harga' => $riwayat ? $harga : null, 'riwayat' => $riwayat,
+                'satuan' => $this->teks($baris, $peta, 'satuan') ?: null,
                 'nomor_po' => $this->teks($baris, $peta, 'nomor_po') ?: null, 'perusahaan_id' => $bu?->id,
             ];
 
-            if ($status !== 'error') {
-                $kunci = implode('|', [self::kunciNama($namaSup), $produk->id, $data['tanggal'], round($harga, 2), round($qty, 2), $data['nomor_po']]);
+            if ($status !== 'error' && $riwayat) {
+                $kunci = implode('|', [$gk, $produk?->id ?? 'N' . $kb, $data['tanggal'], round($harga, 2), round((float) $qty, 2), $data['nomor_po']]);
                 if (isset($kandidat[$kunci])) {
                     $pesan[] = "Sama dengan baris {$kandidat[$kunci]} di berkas ini.";
                     $ubah('duplikat');
                 }
                 $kandidat[$kunci] ??= $no;
             }
-            $out[$no] = $this->hasil($no, $data, $status, $pesan, $status === 'ok' || ($status === 'peringatan' && !$p['ambigu']));
+            $ambigu = $riwayat && $p['ambigu'];
+            $out[$no] = $this->hasil($no, $data, $status, $pesan, $status === 'ok' || ($status === 'peringatan' && !$ambigu));
         }
 
         // Duplikat terhadap data yang sudah ada di database.
@@ -382,7 +599,7 @@ class ImportService
                 ->mapWithKeys(fn ($h) => [implode('|', [$h->pemasok_id, $h->produk_id, Carbon::parse($h->tanggal)->toDateString(), round((float) $h->harga, 2), round((float) $h->qty, 2), $h->nomor_po]) => true]);
             foreach ($out as $no => $r) {
                 $d = $r['data'];
-                if ($r['bisa'] && $d['pemasok_id'] && $ada->has(implode('|', [$d['pemasok_id'], $d['produk_id'], $d['tanggal'], round($d['harga'], 2), round($d['qty'], 2), $d['nomor_po']]))) {
+                if ($r['bisa'] && $d['riwayat'] && $d['pemasok_id'] && $ada->has(implode('|', [$d['pemasok_id'], $d['produk_id'], $d['tanggal'], round($d['harga'], 2), round((float) $d['qty'], 2), $d['nomor_po']]))) {
                     $out[$no] = $this->hasil($no, $d, 'duplikat', [...$r['pesan'], 'Sudah ada di riwayat harga (diimpor sebelumnya?).'], false);
                 }
             }
@@ -396,17 +613,21 @@ class ImportService
     /**
      * @param array<int,array> $analisis hasil analisis()
      * @param int[] $terpilih nomor baris yang dicentang
-     * @return array{dibuat:int,dilewati:int,pemasok_baru:int,masalah:array}
+     * @return array{dibuat:int,riwayat:int,dilewati:int,pemasok_baru:int,barang_baru:int,masalah:array}
      */
     public function proses(string $jenis, array $analisis, array $terpilih, User $user, string $namaBerkas): array
     {
         $terpilih = array_flip(array_map('intval', $terpilih));
         $dibuat = 0;
+        $riwayat = 0;
         $pemasokBaru = 0;
+        $barangBaru = 0;
         $masalah = [];
 
-        DB::transaction(function () use ($jenis, $analisis, $terpilih, &$dibuat, &$pemasokBaru, &$masalah) {
+        DB::transaction(function () use ($jenis, $analisis, $terpilih, &$dibuat, &$riwayat, &$pemasokBaru, &$barangBaru, &$masalah) {
             $baruPerKunci = [];
+            $produkBaruId = $jenis === 'riwayat' ? $this->buatBarangBaru($analisis, $terpilih, $barangBaru) : [];
+
             foreach ($analisis as $no => $r) {
                 if (!$r['bisa'] || !isset($terpilih[$no])) {
                     $masalah[] = ['baris' => $no, 'status' => $r['bisa'] ? 'dilewati' : $r['status'], 'ringkas' => $this->ringkas($jenis, $r['data']), 'pesan' => $r['pesan'] ?: ['Tidak dicentang.']];
@@ -422,28 +643,65 @@ class ImportService
                 }
 
                 $pemasokId = $d['pemasok_id'];
-                if (!$pemasokId) {
-                    $k = self::kunciNama($d['pemasok_baru']);
+                if (!$pemasokId && !empty($d['pemasok_baru'])) {
+                    $k = $d['grup_sup'] ?? self::kunciNama($d['pemasok_baru']);
                     if (!isset($baruPerKunci[$k])) {
-                        $baruPerKunci[$k] = $this->buatPemasok(['nama' => $d['pemasok_baru']])->id;
+                        $baruPerKunci[$k] = $this->buatPemasok(['nama' => $d['pemasok_baru'], 'tipe_key' => $d['tipe_key'] ?? null])->id;
                         $pemasokBaru++;
                     }
                     $pemasokId = $baruPerKunci[$k];
                 }
-                HargaSupplierHistory::query()->create([
-                    'pemasok_id' => $pemasokId, 'produk_id' => $d['produk_id'], 'perusahaan_id' => $d['perusahaan_id'], 'pesanan_pembelian_id' => null,
-                    'tanggal' => $d['tanggal'], 'qty' => $d['qty'], 'satuan' => $d['satuan'], 'harga' => $d['harga'], 'nomor_po' => $d['nomor_po'], 'sumber' => 'IMPORT',
-                ]);
                 $dibuat++;
+
+                $produkId = $d['produk_id'] ?? ($d['produk_baru'] ? ($produkBaruId[$d['produk_baru']] ?? null) : null);
+                if (!empty($d['riwayat']) && $pemasokId && $produkId) {
+                    HargaSupplierHistory::query()->create([
+                        'pemasok_id' => $pemasokId, 'produk_id' => $produkId, 'perusahaan_id' => $d['perusahaan_id'], 'pesanan_pembelian_id' => null,
+                        'tanggal' => $d['tanggal'], 'qty' => $d['qty'], 'satuan' => $d['satuan'], 'harga' => $d['harga'], 'nomor_po' => $d['nomor_po'], 'sumber' => 'IMPORT',
+                    ]);
+                    $riwayat++;
+                }
             }
         });
 
         AuditLog::query()->create([
             'user_id' => $user->id, 'role_nama' => $user->role?->nama, 'entitas' => 'import_' . $jenis, 'entitas_id' => 0, 'aksi' => 'import',
-            'komentar' => $namaBerkas, 'data_baru' => ['dibuat' => $dibuat, 'pemasok_baru' => $pemasokBaru, 'dilewati' => count($masalah)], 'ip' => request()?->ip(),
+            'komentar' => $namaBerkas, 'data_baru' => ['dibuat' => $dibuat, 'riwayat' => $riwayat, 'pemasok_baru' => $pemasokBaru, 'barang_baru' => $barangBaru, 'dilewati' => count($masalah)], 'ip' => request()?->ip(),
         ]);
 
-        return ['dibuat' => $dibuat, 'dilewati' => count($masalah), 'pemasok_baru' => $pemasokBaru, 'masalah' => $masalah];
+        return ['dibuat' => $dibuat, 'riwayat' => $riwayat, 'dilewati' => count($masalah), 'pemasok_baru' => $pemasokBaru, 'barang_baru' => $barangBaru, 'masalah' => $masalah];
+    }
+
+    /**
+     * Buat master barang untuk baris terpilih yang barangnya belum ada. Satu barang per kunci nama; harga default = harga pembelian terbaru di berkas.
+     *
+     * @return array<string,int> kunci barang => id produk
+     */
+    private function buatBarangBaru(array $analisis, array $terpilih, int &$jumlah): array
+    {
+        $perKunci = [];
+        foreach ($analisis as $no => $r) {
+            $d = $r['data'];
+            if (!$r['bisa'] || !isset($terpilih[$no]) || empty($d['produk_baru']) || !empty($d['lewati_barang'])) {
+                continue;
+            }
+            $k = $d['produk_baru'];
+            $perKunci[$k] ??= ['info' => $d['produk_info'], 'harga' => 0.0, 'tanggal' => ''];
+            if (!empty($d['riwayat']) && ($d['tanggal'] ?? '') >= $perKunci[$k]['tanggal']) {
+                $perKunci[$k]['harga'] = (float) $d['harga'];
+                $perKunci[$k]['tanggal'] = (string) $d['tanggal'];
+            }
+        }
+
+        $peta = [];
+        foreach ($perKunci as $k => $x) {
+            // Lindungi dari tabrakan nama dengan barang yang baru dibuat di sesi lain.
+            $ada = Produk::query()->get(['id', 'nama'])->first(fn ($p) => self::norm($p->nama) === $k);
+            $peta[$k] = ($ada ?? $this->master->buatProduk($x['info']['nama'], $x['info']['satuan'], $x['info']['kategori'], $x['harga']))->id;
+            $jumlah += $ada ? 0 : 1;
+        }
+
+        return $peta;
     }
 
     private function ringkas(string $jenis, array $d): string
@@ -456,7 +714,7 @@ class ImportService
     private function buatPemasok(array $d): Pemasok
     {
         $angka = (int) Pemasok::query()->where('kode', 'like', 'SUP-%')->get(['kode'])->map(fn ($p) => (int) substr($p->kode, 4))->max();
-        $tipe = array_search(mb_strtolower((string) ($d['tipe'] ?? '')), array_map('mb_strtolower', config('procurement.tipe_vendor')), true);
+        $tipe = $d['tipe_key'] ?? array_search(mb_strtolower((string) ($d['tipe'] ?? '')), array_map('mb_strtolower', config('procurement.tipe_vendor')), true);
         $top = strtoupper(str_replace(' ', '', (string) ($d['top'] ?? '')));
         $top = array_key_exists($top, config('procurement.top')) ? $top : 'CASH';
 
