@@ -257,7 +257,7 @@ class ProcurementFase4FlowTest extends TestCase
         $url = $res->headers->get('Location');
         $token = basename($url);
 
-        $this->actingAs($purch)->get($url)->assertOk()->assertSee('Ambigu')->assertSee('tidak ditemukan di master barang')->assertSee('Supplier baru akan dibuat')->assertSee('tidak dikenali');
+        $this->actingAs($purch)->get($url . '?buat_barang=0')->assertOk()->assertSee('Ambigu')->assertSee('tidak ditemukan di master barang')->assertSee('Supplier baru')->assertSee('tidak dikenali');
 
         $stokSebelum = DB::table('kartu_stok')->count();
         $peta = ['tanggal' => 0, 'supplier' => 1, 'barang' => 2, 'qty' => 3, 'satuan' => 4, 'harga' => 5, 'nomor_po' => 6, 'badan_usaha' => 7];

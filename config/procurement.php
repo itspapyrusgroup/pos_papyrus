@@ -25,4 +25,10 @@ return [
 
     // Perilaku bila melewati pagu budget: 'warn' = hanya peringatan; 'block' = ditolak kecuali user punya izin procurement.budget.override.
     'budget_mode' => env('PROCUREMENT_BUDGET_MODE', 'warn'),
+
+    // Import spreadsheet: nama "supplier" yang sebenarnya bukan supplier (placeholder) dan nama marketplace.
+    'import' => [
+        'supplier_abaikan' => ['online', 'xyz', 'lainnya', 'lain', 'lainlain', 'umum', 'cash', 'tunai', 'tidakada', '-', 'na', 'tba', 'tbd'],
+        'marketplace' => ['shopee', 'tokopedia', 'lazada', 'blibli', 'tiktokshop', 'bukalapak'],
+    ],
 ];
