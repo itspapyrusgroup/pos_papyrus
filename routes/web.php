@@ -45,6 +45,8 @@ use App\Http\Controllers\PermintaanBarangController;
 use App\Http\Controllers\Procurement\ApprovalController;
 use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
 use App\Http\Controllers\Procurement\NotifikasiController;
+use App\Http\Controllers\Procurement\ReturController as ProcurementReturController;
+use App\Http\Controllers\Procurement\TagihanController;
 use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
 use App\Http\Controllers\Procurement\BudgetController as ProcurementBudgetController;
 use App\Http\Controllers\Procurement\ImportController as ProcurementImportController;
@@ -366,6 +368,23 @@ Route::middleware('auth')->group(function () {
             Route::get('/gr/po/{pesananPembelian}/terima', [GoodsReceiptController::class, 'create'])->name('gr.create');
             Route::post('/gr/po/{pesananPembelian}', [GoodsReceiptController::class, 'store'])->name('gr.store');
             Route::get('/gr/{penerimaanBarang}', [GoodsReceiptController::class, 'show'])->name('gr.show');
+
+            Route::get('/tagihan', [TagihanController::class, 'index'])->name('tagihan.index');
+            Route::get('/tagihan/baru', [TagihanController::class, 'pilihPo'])->name('tagihan.pilih-po');
+            Route::get('/tagihan/po/{pesananPembelian}', [TagihanController::class, 'create'])->name('tagihan.create');
+            Route::post('/tagihan/po/{pesananPembelian}', [TagihanController::class, 'store'])->name('tagihan.store');
+            Route::get('/tagihan/{fakturPembelian}', [TagihanController::class, 'show'])->name('tagihan.show');
+            Route::get('/tagihan/{fakturPembelian}/pdf', [TagihanController::class, 'pdf'])->name('tagihan.pdf');
+            Route::post('/tagihan/{fakturPembelian}/bayar', [TagihanController::class, 'bayar'])->name('tagihan.bayar');
+            Route::post('/tagihan/{fakturPembelian}/batalkan', [TagihanController::class, 'batalFaktur'])->name('tagihan.batalkan');
+            Route::post('/pembayaran/{pembayaranPembelian}/batalkan', [TagihanController::class, 'batalBayar'])->name('tagihan.batal-bayar');
+
+            Route::get('/retur', [ProcurementReturController::class, 'index'])->name('retur.index');
+            Route::get('/retur/gr/{penerimaanBarang}', [ProcurementReturController::class, 'create'])->name('retur.create');
+            Route::post('/retur/gr/{penerimaanBarang}', [ProcurementReturController::class, 'store'])->name('retur.store');
+            Route::get('/retur/{returPembelian}', [ProcurementReturController::class, 'show'])->name('retur.show');
+            Route::get('/retur/{returPembelian}/pdf', [ProcurementReturController::class, 'pdf'])->name('retur.pdf');
+            Route::post('/retur/{returPembelian}/batalkan', [ProcurementReturController::class, 'batal'])->name('retur.batal');
             Route::post('/gr/{penerimaanBarang}/batalkan', [GoodsReceiptController::class, 'batalkan'])->name('gr.batalkan');
             Route::get('/gr/{penerimaanBarang}/foto/{jenis}', [GoodsReceiptController::class, 'foto'])->whereIn('jenis', ['surat-jalan', 'barang'])->name('gr.foto');
 
@@ -461,7 +480,7 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::prefix('pembelian')->group(function () {
-            Route::get('/pesanan', [PesananPembelianController::class, 'index'])->name('pembelian.pesanan');
+            Route::get('/pesanan', fn () => redirect()->route('procurement.po.index'))->name('pembelian.pesanan');
             Route::get('/pesanan/create', [PesananPembelianController::class, 'create'])->name('pembelian.pesanan.create');
             Route::get('/pesanan/permintaan-options', [PesananPembelianController::class, 'permintaanOptions'])->name('pembelian.pesanan.permintaan-options');
             Route::get('/pesanan/permintaan/{permintaanBarang}', [PesananPembelianController::class, 'permintaanShow'])->name('pembelian.pesanan.permintaan-show');
@@ -473,24 +492,24 @@ Route::middleware('auth')->group(function () {
             Route::delete('/pesanan/{pesananPembelian}', [PesananPembelianController::class, 'destroy'])->name('pembelian.pesanan.destroy');
             Route::post('/pesanan/{pesananPembelian}/close', [PesananPembelianController::class, 'close'])->name('pembelian.pesanan.close');
 
-            Route::get('/penerimaan', [PenerimaanBarangController::class, 'index'])->name('pembelian.penerimaan');
+            Route::get('/penerimaan', fn () => redirect()->route('procurement.gr.index'))->name('pembelian.penerimaan');
             Route::get('/penerimaan/create', [PenerimaanBarangController::class, 'create'])->name('pembelian.penerimaan.create');
             Route::post('/penerimaan', [PenerimaanBarangController::class, 'store'])->name('pembelian.penerimaan.store');
             Route::get('/penerimaan/{penerimaanBarang}', [PenerimaanBarangController::class, 'show'])->name('pembelian.penerimaan.show');
             Route::get('/penerimaan/{penerimaanBarang}/pdf', [PenerimaanBarangController::class, 'pdf'])->name('pembelian.penerimaan.pdf');
 
-            Route::get('/faktur', [FakturPembelianController::class, 'index'])->name('pembelian.faktur');
+            Route::get('/faktur', fn () => redirect()->route('procurement.tagihan.index'))->name('pembelian.faktur');
             Route::get('/faktur/create', [FakturPembelianController::class, 'create'])->name('pembelian.faktur.create');
             Route::post('/faktur', [FakturPembelianController::class, 'store'])->name('pembelian.faktur.store');
             Route::get('/faktur/{fakturPembelian}', [FakturPembelianController::class, 'show'])->name('pembelian.faktur.show');
             Route::get('/faktur/{fakturPembelian}/pdf', [FakturPembelianController::class, 'pdf'])->name('pembelian.faktur.pdf');
 
-            Route::get('/pembayaran', [PembayaranPembelianController::class, 'index'])->name('pembelian.pembayaran');
+            Route::get('/pembayaran', fn () => redirect()->route('procurement.tagihan.index'))->name('pembelian.pembayaran');
             Route::post('/pembayaran', [PembayaranPembelianController::class, 'store'])->name('pembelian.pembayaran.store');
             Route::get('/pembayaran/{pembayaranPembelian}', [PembayaranPembelianController::class, 'show'])->name('pembelian.pembayaran.show');
             Route::get('/pembayaran/{pembayaranPembelian}/pdf', [PembayaranPembelianController::class, 'pdf'])->name('pembelian.pembayaran.pdf');
 
-            Route::get('/retur', [ReturPembelianController::class, 'index'])->name('pembelian.retur');
+            Route::get('/retur', fn () => redirect()->route('procurement.retur.index'))->name('pembelian.retur');
             Route::get('/retur/create', [ReturPembelianController::class, 'create'])->name('pembelian.retur.create');
             Route::post('/retur', [ReturPembelianController::class, 'store'])->name('pembelian.retur.store');
             Route::get('/retur/{returPembelian}', [ReturPembelianController::class, 'show'])->name('pembelian.retur.show');

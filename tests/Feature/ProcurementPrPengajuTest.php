@@ -158,9 +158,10 @@ class ProcurementPrPengajuTest extends TestCase
         $this->assertStringNotContainsString('Pesanan Pembelian', $html);
         $this->assertStringNotContainsString('Penerimaan Barang', $html);
         $this->assertStringNotContainsString('>&nbsp;Permintaan Barang', $html);
-        $this->assertStringContainsString('Faktur Pembelian', $html);
+        $this->assertStringNotContainsString('Faktur Pembelian', $html);
+        $this->assertStringNotContainsString('Retur Pembelian', $html);
 
         config(['procurement.tampilkan_menu_lama' => true]);
-        $this->actingAs($admin)->get(route('pemasok.index'))->assertOk()->assertSee('Pesanan Pembelian');
+        $this->actingAs($admin)->get(route('pemasok.index'))->assertOk()->assertSee('Pesanan Pembelian')->assertSee('Faktur Pembelian');
     }
 }

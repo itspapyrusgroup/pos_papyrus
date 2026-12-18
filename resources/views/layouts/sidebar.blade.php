@@ -86,9 +86,9 @@
     ...($menuLama ? [['permintaan_barang.read', 'permintaan-barang.index']] : []),
     ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
     ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
-    ['pembelian.faktur.read', 'pembelian.faktur'],
-    ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
-    ['pembelian.retur.read', 'pembelian.retur'],
+    ...($menuLama ? [['pembelian.faktur.read', 'pembelian.faktur']] : []),
+    ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
+    ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
     ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
     ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
   ]);
@@ -126,9 +126,9 @@
   $showPembelian = $canAnyRoute([
     ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
     ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
-    ['pembelian.faktur.read', 'pembelian.faktur'],
-    ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
-    ['pembelian.retur.read', 'pembelian.retur'],
+    ...($menuLama ? [['pembelian.faktur.read', 'pembelian.faktur']] : []),
+    ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
+    ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
     ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
     ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
   ]);
@@ -485,17 +485,17 @@
                   <a href="{{ route('pembelian.penerimaan') }}"><i class="bi bi-circle"></i>&nbsp;Penerimaan Barang</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.faktur.read', 'pembelian.faktur'))
+              @if($canRoute('pembelian.faktur.read', 'pembelian.faktur') && $menuLama)
                 <li class="{{ request()->is('pembelian/faktur') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.faktur') }}"><i class="bi bi-circle"></i>&nbsp;Faktur Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.pembayaran.read', 'pembelian.pembayaran'))
+              @if($canRoute('pembelian.pembayaran.read', 'pembelian.pembayaran') && $menuLama)
                 <li class="{{ request()->is('pembelian/pembayaran') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.pembayaran') }}"><i class="bi bi-circle"></i>&nbsp;Pembayaran Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.retur.read', 'pembelian.retur'))
+              @if($canRoute('pembelian.retur.read', 'pembelian.retur') && $menuLama)
                 <li class="{{ request()->is('pembelian/retur*') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.retur') }}"><i class="bi bi-circle"></i>&nbsp;Retur Pembelian</a>
                 </li>

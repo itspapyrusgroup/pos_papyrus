@@ -61,6 +61,12 @@
     @if($user->hasPermission('procurement.distribusi.read'))
       <a class="{{ $aktif('procurement.distribusi.*') }}" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>
     @endif
+    @if($user->hasPermission('procurement.tagihan.read'))
+      <a class="{{ $aktif('procurement.tagihan.*') }}" href="{{ route('procurement.tagihan.index') }}"><i class="bi bi-receipt"></i> Tagihan & Hutang</a>
+    @endif
+    @if($user->hasPermission('procurement.retur.read'))
+      <a class="{{ $aktif('procurement.retur.*') }}" href="{{ route('procurement.retur.index') }}"><i class="bi bi-arrow-return-left"></i> Retur Pembelian</a>
+    @endif
     @if($user->hasPermission('procurement.stok.read'))
       <a class="{{ $aktif('procurement.stok.index') }} {{ $aktif('procurement.stok.kartu') }}" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>
       <a class="{{ $aktif('procurement.stok.supplies') }}" href="{{ route('procurement.stok.supplies') }}"><i class="bi bi-basket"></i> Stok Supplies</a>
