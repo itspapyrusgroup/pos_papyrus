@@ -59,6 +59,15 @@ class ProcurementSeeder extends Seeder
             }
         }
 
+        // Manager Area menyetujui PR dari SPV lebih dulu → perlu izin approval (role harus sudah ada).
+        $normA = fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+        $izinApprover = Permission::query()->whereIn('kode', ['procurement.approval.read', 'procurement.approval.approve'])->pluck('id');
+        foreach (Role::query()->get() as $r) {
+            if ($normA($r->nama) === $normA(config('procurement.pr_approver_awal_role', 'Manager Area'))) {
+                $r->permissions()->syncWithoutDetaching($izinApprover);
+            }
+        }
+
         foreach (['PRODUKSI', 'CABANG', 'FRONT', 'M. OPERASIONAL', 'PRODUKSI FFW'] as $nama) {
             Departemen::query()->firstOrCreate(['nama' => $nama], ['status' => true]);
         }

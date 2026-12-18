@@ -185,3 +185,11 @@ Menu Import Data → Riwayat Pembelian. Selain tabel datar, kini membaca berkas 
 - **Jenis barang pada PR:** pilihan "Kategori Supplies" atau "Stok Bahan / Inventory" (`permintaan_barang.jenis_barang`). Pencarian barang di form hanya menampilkan barang sekelompok, dan server menolak barang master yang beda kelompok (barang baru berupa teks bebas boleh). Mengganti jenis di form mengosongkan barang master yang sudah dipilih. Daftar PR bisa difilter per jenis.
 - **Kelompok barang:** kolom `produk.kelompok` (`INVENTORY` default | `SUPPLIES`), diatur di POS → Persediaan → Barang & Jasa ("Kelompok (Purchasing)"). Migrasi mengisi otomatis `SUPPLIES` untuk barang yang golongannya bernama "Supplies"; import spreadsheet mengisinya dari kolom kategori.
 - **Menu Stok Supplies** (`/procurement/stok-supplies`, izin `procurement.stok.read`): sama seperti Stok Bahan (stok, min/maks, dalam pesanan, saran PR, kartu stok) tetapi hanya barang berkelompok Supplies; Stok Bahan kini hanya barang Inventory. Tombol "+ Buat PR" dari halaman stok membuka PR dengan jenis yang sesuai.
+
+## PR dari SPV wajib approval Manager Area lebih dulu
+
+- PR yang dibuat role di `procurement.pr_spv_roles` (default: SPV Front, SPV Produksi; env `PROCUREMENT_PR_SPV_ROLES`) otomatis mendapat **Level 1 = Manager Area** (`PROCUREMENT_PR_APPROVER_AWAL`), lalu jenjang berdasarkan nominal dilanjutkan dan dinomori ulang (L2, L3, ...).
+- Bila aturan nominal Level 1 sudah Manager Area, tidak digandakan. PR dari Manager Area/Super Admin memakai jalur nominal biasa.
+- Syarat: ada user Manager Area aktif yang punya akses cabang PR. Jalur dibekukan saat PR diajukan; pratinjau jalur di form ikut menampilkannya.
+- Setelah deploy jalankan `php artisan db:seed --class=ProcurementSeeder` agar Manager Area mendapat izin approval.
+- Jalur nominal tetap harus dikonfigurasi (Pengaturan → Aturan Approval); tanpa itu pengajuan tetap ditolak.

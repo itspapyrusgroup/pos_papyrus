@@ -95,6 +95,44 @@ class ProcurementPrFlowTest extends TestCase
         ], $tambahan);
     }
 
+    public function test_pr_dari_spv_wajib_disetujui_manager_area_lebih_dulu(): void
+    {
+        config(['procurement.pr_pengaju_roles' => ['SPV Front', 'Manager Area'], 'procurement.pr_spv_roles' => ['SPV Front', 'SPV Produksi']]);
+        $spvFront = $this->user('Spv Front', 'SPV Front');
+        $mgrArea = $this->user('Mgr Area', 'Manager Area');
+        $spv = $this->user('Spv', 'Supervisor');
+        $this->seed(ProcurementSeeder::class); // beri izin approval ke Manager Area
+
+        // Rp 1.030.000 → jalur nominal hanya Supervisor; dari SPV jadi: L1 Manager Area → L2 Supervisor
+        $this->actingAs($spvFront)->post(route('procurement.pr.store'), $this->payload())->assertRedirect();
+        $pr = PermintaanBarang::query()->latest('id')->firstOrFail();
+        $this->assertSame('MENUNGGU_L1', $pr->status);
+
+        $l = Approval::query()->where('dokumen_id', $pr->id)->orderBy('level')->get();
+        $this->assertCount(2, $l);
+        $this->assertSame($mgrArea->role_id, $l[0]->role_id);
+        $this->assertSame($spv->role_id, $l[1]->role_id);
+
+        // Supervisor belum boleh, Manager Area boleh
+        $this->actingAs($spv)->post(route('procurement.pr.setujui', $pr), [])->assertSessionHasErrors();
+        $this->actingAs($mgrArea)->post(route('procurement.pr.setujui', $pr), [])->assertSessionHasNoErrors();
+        $this->assertSame('MENUNGGU_L2', $pr->fresh()->status);
+        $this->actingAs($spv)->post(route('procurement.pr.setujui', $pr), [])->assertSessionHasNoErrors();
+        $this->assertSame('DISETUJUI', $pr->fresh()->status);
+    }
+
+    public function test_pr_dari_manager_area_tidak_ditambah_approver_awal(): void
+    {
+        config(['procurement.pr_pengaju_roles' => ['Manager Area'], 'procurement.pr_spv_roles' => ['SPV Front']]);
+        $mgrArea = $this->user('Mgr Area', 'Manager Area');
+        $this->user('Spv', 'Supervisor');
+        $this->seed(ProcurementSeeder::class); // role Manager Area baru ada: beri izin dasar PR
+
+        $this->actingAs($mgrArea)->post(route('procurement.pr.store'), $this->payload())->assertRedirect();
+        $pr = PermintaanBarang::query()->latest('id')->firstOrFail();
+        $this->assertSame(1, Approval::query()->where('dokumen_id', $pr->id)->count());
+    }
+
     public function test_pr_kecil_dibuat_diajukan_dan_disetujui_supervisor(): void
     {
         $pemohon = $this->user('Pemohon', 'Pemohon');

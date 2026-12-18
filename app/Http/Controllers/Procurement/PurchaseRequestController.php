@@ -146,7 +146,7 @@ class PurchaseRequestController extends Controller
             'audit' => $audit,
             'tugas' => $this->approval->tugasUntuk($pr, $request->user()),
             'milikSendiri' => $this->boleh($request, $pr),
-            'jalur' => $this->approval->jalur($pr->hitungTotalEstimasi(), $pr->perusahaan_id, $pr->kategori_budget_id),
+            'jalur' => $this->approval->jalur($pr->hitungTotalEstimasi(), $pr->perusahaan_id, $pr->kategori_budget_id, $pr->pembuat),
             'budget' => app(\App\Services\Procurement\BudgetService::class)->cekPr($pr),
         ]);
     }
@@ -294,6 +294,7 @@ class PurchaseRequestController extends Controller
             $total,
             $request->filled('perusahaan_id') ? (int) $request->query('perusahaan_id') : null,
             $request->filled('kategori_budget_id') ? (int) $request->query('kategori_budget_id') : null,
+            $request->user(),
         );
 
         $cek = $this->budget->cekRencana(

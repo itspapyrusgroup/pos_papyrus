@@ -7,6 +7,7 @@ use App\Models\AturanApproval;
 use App\Models\AuditLog;
 use App\Models\PermintaanBarang;
 use App\Models\PermintaanBarangItem;
+use App\Models\Role;
 use App\Models\User;
 use App\Notifications\ProcurementNotification;
 use Illuminate\Support\Collection;
@@ -30,7 +31,27 @@ class ApprovalService
      *
      * @return Collection<int, AturanApproval> terurut menurut level
      */
-    public function jalur(float $total, ?int $perusahaanId, ?int $kategoriBudgetId): Collection
+    public function jalur(float $total, ?int $perusahaanId, ?int $kategoriBudgetId, ?User $pengaju = null): Collection
+    {
+        $dasar = $this->jalurDasar($total, $perusahaanId, $kategoriBudgetId);
+        if ($dasar->isEmpty() || !$this->perluApproverAwal($pengaju)) {
+            return $dasar;
+        }
+
+        // PR dari SPV: Manager Area menyetujui lebih dulu (Level 1), lalu jenjang nominal dilanjutkan dan dinomori ulang.
+        // Bila aturan Level 1 sudah Manager Area, tidak digandakan.
+        $namaRole = (string) config('procurement.pr_approver_awal_role', 'Manager Area');
+        $role = Role::query()->get(['id', 'nama'])->first(fn (Role $r) => self::normNama($r->nama) === self::normNama($namaRole));
+        if ($role && (int) $dasar->first()->role_id === (int) $role->id && !$dasar->first()->user_id) {
+            return $dasar;
+        }
+        $awal = new AturanApproval(['role_id' => $role?->id, 'min_nominal' => 0]);
+        $awal->setRelation('role', $role ?? new Role(['nama' => $namaRole]));
+
+        return collect([$awal])->merge($dasar)->values()->each(fn (AturanApproval $a, int $i) => $a->level = $i + 1);
+    }
+
+    private function jalurDasar(float $total, ?int $perusahaanId, ?int $kategoriBudgetId): Collection
     {
         $nilai = number_format($total, 2, '.', '');
 
@@ -46,6 +67,21 @@ class ApprovalService
             ->map(fn (Collection $perLevel) => $perLevel->sortByDesc(fn (AturanApproval $a) => $a->spesifisitas())->first())
             ->sortKeys()
             ->values();
+    }
+
+    public static function normNama(?string $s): string
+    {
+        return preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+    }
+
+    /** PR dari role SPV (config procurement.pr_spv_roles) harus disetujui Manager Area lebih dulu. */
+    public function perluApproverAwal(?User $pengaju): bool
+    {
+        if (!$pengaju || $pengaju->isSuperAdmin()) {
+            return false;
+        }
+
+        return in_array(self::normNama($pengaju->role?->nama), array_map([self::class, 'normNama'], (array) config('procurement.pr_spv_roles', [])), true);
     }
 
     /** Ringkasan jalur untuk ditampilkan di form PR, mis. "Hingga Level 2 — Supervisor → Manager Purchasing". */
@@ -99,7 +135,7 @@ class ApprovalService
 
             $total = $pr->hitungTotalEstimasi();
             $this->budget->tegakkan($this->budget->cekPr($pr, $total), $pr, 'PR ' . $pr->nomor_permintaan, $user);
-            $jalur = $this->jalur($total, $pr->perusahaan_id, $pr->kategori_budget_id);
+            $jalur = $this->jalur($total, $pr->perusahaan_id, $pr->kategori_budget_id, User::query()->with('role')->find($pr->dibuat_oleh) ?? $user);
             if ($jalur->isEmpty()) {
                 throw $this->galat($this->pesanJalurKosong($pr, $total));
             }

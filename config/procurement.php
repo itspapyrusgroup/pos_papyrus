@@ -34,4 +34,8 @@ return [
 
     // Hanya role ini (selain Super Admin) yang boleh membuat, mengubah, dan mengajukan PR. Dicocokkan tanpa memperhatikan huruf besar/kecil/spasi/simbol.
     'pr_pengaju_roles' => array_filter(array_map('trim', explode(',', (string) env('PROCUREMENT_PR_ROLES', 'SPV Front,SPV Produksi,Manager Area')))),
+
+    // PR yang diajukan role ini wajib lebih dulu disetujui oleh role "approver awal" (Manager Area) sebelum jenjang berdasarkan nominal.
+    'pr_spv_roles' => array_filter(array_map('trim', explode(',', (string) env('PROCUREMENT_PR_SPV_ROLES', 'SPV Front,SPV Produksi')))),
+    'pr_approver_awal_role' => env('PROCUREMENT_PR_APPROVER_AWAL', 'Manager Area'),
 ];
