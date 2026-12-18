@@ -20,6 +20,15 @@
 
     <div class="pp-card">
       <h2>Informasi Permintaan</h2>
+      @php $jenisAwal = old('jenis_barang', $pr->jenis_barang ?: 'INVENTORY'); @endphp
+      <div class="mb-3">
+        <label class="form-label d-block">Jenis barang yang diminta <span class="text-danger">*</span></label>
+        <div class="d-flex flex-wrap gap-3">
+          @foreach(\App\Models\PermintaanBarang::JENIS_BARANG as $v => $l)
+            <div class="form-check"><input class="form-check-input" type="radio" name="jenis_barang" id="jenis_{{ $v }}" value="{{ $v }}" @checked($jenisAwal === $v)><label class="form-check-label" for="jenis_{{ $v }}"><b>{{ $v === 'SUPPLIES' ? 'Kategori Supplies' : 'Stok Bahan / Inventory' }}</b> <span class="pp-muted">— {{ $v === 'SUPPLIES' ? 'perlengkapan habis pakai (trash bag, lakban, ATK, kebersihan)' : 'bahan baku & barang persediaan' }}</span></label></div>
+          @endforeach
+        </div>
+      </div>
       <div class="row g-3">
         <div class="col-12 col-md-6">
           <label class="form-label" for="cabang_id">Cabang</label>
@@ -130,5 +139,5 @@
 
 @push('scripts')
   <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=2"></script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=3"></script>
 @endpush

@@ -17,14 +17,26 @@ class StokController extends Controller
     {
     }
 
+    /** Stok Bahan / Inventory. */
     public function index(Request $request)
+    {
+        return $this->tampil($request, Produk::KELOMPOK_INVENTORY);
+    }
+
+    /** Stok Supplies (perlengkapan habis pakai). */
+    public function supplies(Request $request)
+    {
+        return $this->tampil($request, Produk::KELOMPOK_SUPPLIES);
+    }
+
+    private function tampil(Request $request, string $kelompok)
     {
         $cabangList = $this->accessibleCabangQuery()->get(['id', 'nama']);
         $cabangId = (int) ($request->input('cabang_id') ?: ($cabangList->first()->id ?? 0));
         $this->ensureCabangAccessible($cabangId);
         $status = $request->input('status');
 
-        $query = $this->monitor->query($cabangId)->orderBy('produk.nama');
+        $query = $this->monitor->query($cabangId, $kelompok)->orderBy('produk.nama');
         if ($request->filled('q')) {
             $cari = '%' . $request->input('q') . '%';
             $query->where(fn ($w) => $w->where('produk.nama', 'like', $cari)->orWhere('produk.kode', 'like', $cari));
@@ -53,7 +65,10 @@ class StokController extends Controller
             'cabangList' => $cabangList,
             'cabangId' => $cabangId,
             'kategoriList' => KategoriProduk::query()->where('tipe', 'BARANG')->orderBy('nama')->get(['kode', 'nama']),
-            'valuasi' => $this->valuasi($cabangId),
+            'valuasi' => $this->valuasi($cabangId, $kelompok),
+            'kelompok' => $kelompok,
+            'judul' => $kelompok === Produk::KELOMPOK_SUPPLIES ? 'Stok Supplies' : 'Stok Bahan / Inventory',
+            'ruteDaftar' => $kelompok === Produk::KELOMPOK_SUPPLIES ? 'procurement.stok.supplies' : 'procurement.stok.index',
             'monitor' => $this->monitor,
         ]);
     }
@@ -92,11 +107,11 @@ class StokController extends Controller
     }
 
     /** Valuasi stok = Σ stok × harga beli terakhir (perkiraan; belum ada harga rata-rata tertimbang). */
-    private function valuasi(int $cabangId): float
+    private function valuasi(int $cabangId, string $kelompok): float
     {
         return (float) \Illuminate\Support\Facades\DB::table('stok_cabang as s')
             ->join('produk', 'produk.id', '=', 's.produk_id')
-            ->where('s.cabang_id', $cabangId)->where('s.qty', '>', 0)
+            ->where('s.cabang_id', $cabangId)->where('s.qty', '>', 0)->where('produk.kelompok', $kelompok)
             ->selectRaw('SUM(s.qty * COALESCE((SELECT h.harga FROM harga_supplier_history h WHERE h.produk_id = s.produk_id ORDER BY h.tanggal DESC, h.id DESC LIMIT 1),0)) as total')
             ->value('total');
     }

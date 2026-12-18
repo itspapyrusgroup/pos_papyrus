@@ -93,6 +93,7 @@ class MasterBarangImporter
         return Produk::query()->create([
             'kode' => 'BRG-' . str_pad((string) ($angka + 1), 5, '0', STR_PAD_LEFT), 'nama' => $nama,
             'kategori_produk_kode' => $this->kategoriKode($kategori), 'satuan_id' => $this->satuanId($satuan),
+            'kelompok' => str_contains(mb_strtolower((string) ($kategori ?: 'SUPPLIES')), 'suppl') ? Produk::KELOMPOK_SUPPLIES : Produk::KELOMPOK_INVENTORY,
             'track_stok' => true, 'wajib_lampiran' => false, 'harga_default' => $hargaDefault, 'status' => true,
         ]);
     }

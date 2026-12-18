@@ -4,7 +4,7 @@
 @php use App\Models\PermintaanBarang as PR; @endphp
 @section('content')
   <div class="pp-title">Purchase Request
-    @if(auth()->user()->hasPermission('procurement.pr.create'))
+    @if(auth()->user()->bolehMengajukanPr())
       <a href="{{ route('procurement.pr.create') }}" class="pp-btn ms-auto"><i class="bi bi-plus-lg"></i> Pengajuan PR</a>
     @endif
   </div>
@@ -24,6 +24,7 @@
       <div class="d-flex gap-2 flex-grow-1 justify-content-end" style="min-width:260px">
         <input type="search" name="q" value="{{ request('q') }}" class="form-control" style="max-width:320px;border-radius:12px" placeholder="Cari nomor PR / catatan">
         @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
+        <select name="jenis" class="form-select" style="max-width:200px" onchange="this.form.submit()"><option value="">Semua jenis</option>@foreach(PR::JENIS_BARANG as $k => $l)<option value="{{ $k }}" @selected(request('jenis') === $k)>{{ $l }}</option>@endforeach</select>
         <select name="cabang_id" class="form-select" style="max-width:180px" onchange="this.form.submit()">
           <option value="">Semua cabang</option>
           @foreach($cabangList as $c)<option value="{{ $c->id }}" @selected((int) request('cabang_id') === $c->id)>{{ $c->nama }}</option>@endforeach
@@ -43,6 +44,7 @@
         <a href="{{ route('procurement.pr.show', $pr->id) }}" class="fs-5 fw-bold" style="color:var(--pp-ink)">{{ $pr->nomor_permintaan }}</a>
         <span class="pp-status {{ PR::kelasStatus($pr->status) }}">{{ PR::labelStatus($pr->status) }}</span>
         @if($pr->prioritas !== 'NORMAL')<span class="pp-status pp-prio-{{ $pr->prioritas }}">{{ PR::PRIORITAS[$pr->prioritas] }}</span>@endif
+        <span class="pp-tag">{{ PR::JENIS_BARANG[$pr->jenis_barang] ?? 'Stok Bahan / Inventory' }}</span>
         @if($pr->kategoriBudget)<span class="pp-tag">{{ $pr->kategoriBudget->nama }}</span>@endif
       </div>
       <div class="pp-muted mt-2">Pemohon: <b class="text-dark">{{ $pr->pembuat?->name }}</b>@if($pr->departemen) ({{ $pr->departemen->nama }})@endif

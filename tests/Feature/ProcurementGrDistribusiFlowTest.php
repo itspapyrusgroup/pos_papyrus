@@ -35,6 +35,8 @@ class ProcurementGrDistribusiFlowTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        // Role uji dianggap pengaju PR (aturan produksi: SPV Front, SPV Produksi, Manager Area; diuji di ProcurementPrPengajuTest).
+        config(['procurement.pr_pengaju_roles' => ['Pemohon', 'Supervisor', 'Purchasing', 'Inventory', 'Manager Purchasing', 'Owner', 'Finance']]);
 
         if (DB::getDriverName() !== 'mysql') {
             $this->markTestSkipped('Butuh MySQL yang sudah dimigrasi.');

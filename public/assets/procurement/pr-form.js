@@ -14,7 +14,7 @@
       allowClear: true,
       ajax: {
         url: cfg.produkUrl, dataType: 'json', delay: 250,
-        data: function (p) { return { q: p.term || '' }; },
+        data: function (p) { return { q: p.term || '', kelompok: $('input[name=jenis_barang]:checked').val() || '' }; },
         processResults: function (d) { return { results: d.results }; }
       }
     });
@@ -104,6 +104,23 @@
   });
   $('#tambahBaris').on('click', function () { tambahBaris().find('.js-produk').select2('open'); });
   $('#perusahaan_id, #kategori_budget_id').on('change', recalc);
+
+  // Mengganti jenis (Supplies / Stok Bahan) mengosongkan barang master yang sudah dipilih, karena daftar barangnya berbeda.
+  var jenisSekarang = $('input[name=jenis_barang]:checked').val();
+  $('input[name=jenis_barang]').on('change', function () {
+    var terisi = $list.find('.js-produk').filter(function () { return $(this).val(); });
+    if (terisi.length && !window.confirm('Mengganti jenis akan mengosongkan ' + terisi.length + ' barang yang sudah dipilih. Lanjutkan?')) {
+      $('input[name=jenis_barang][value=' + jenisSekarang + ']').prop('checked', true);
+      return;
+    }
+    jenisSekarang = this.value;
+    terisi.each(function () {
+      var $r = $(this).closest('.pp-item');
+      $(this).val(null).trigger('change');
+      $r.find('.js-satuan-text').text('-'); $r.find('.js-satuan').val('');
+    });
+    recalc();
+  });
 
   // Badan usaha mengikuti cabang yang dipilih (masih bisa diubah manual).
   $('#cabang_id').on('change', function () {

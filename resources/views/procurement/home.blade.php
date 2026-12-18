@@ -73,7 +73,7 @@
         <div class="d-flex justify-content-between align-items-center gap-2 p-3 mb-2" style="background:#fff7f7;border:1px solid #fecaca;border-radius:12px">
           <div><div class="small fw-bold" style="color:#dc2626">{{ $m->kode }} <span class="pp-muted fw-normal">• {{ $m->cabang }}</span></div><div class="fw-semibold">{{ $m->nama }}</div>
             <div class="small">Sisa: <b style="color:#dc2626">{{ rtrim(rtrim(number_format($m->stok, 2, ',', '.'), '0'), ',') }}</b> (Min: {{ rtrim(rtrim(number_format($m->stok_minimum, 2, ',', '.'), '0'), ',') }})</div></div>
-          @if(auth()->user()->hasPermission('procurement.pr.create'))
+          @if(auth()->user()->bolehMengajukanPr())
             @php $saran = max(($m->stok_maksimum > 0 ? $m->stok_maksimum : $m->stok_minimum * 2) - $m->stok, 0); @endphp
             <a class="pp-btn pp-ghost" style="min-height:38px" href="{{ route('procurement.pr.create', ['cabang_id' => $m->cabang_id, 'isi' => [$m->produk_id => $saran]]) }}">+ Buat PR</a>
           @endif

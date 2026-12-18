@@ -1,5 +1,5 @@
 @extends('procurement.layouts.app')
-@section('title', 'Stok Bahan & Operasional')
+@section('title', $judul)
 @php
   $n = fn ($v) => rtrim(rtrim(number_format((float) $v, 2, ',', '.'), '0'), ',');
   $rp = fn ($v) => 'Rp ' . number_format((float) $v, 0, ',', '.');
@@ -8,6 +8,7 @@
 @endphp
 
 @section('content')
+  <div class="pp-title">{{ $judul }}</div>
   <form method="GET" class="pp-card">
     <div class="d-flex flex-wrap gap-3 align-items-center justify-content-between">
       <div class="pp-chips">
@@ -40,8 +41,8 @@
           <td class="text-end">{{ $p->harga_terakhir ? $rp($p->harga_terakhir) : '-' }}</td>
           <td><span class="pp-status {{ $kelasStatus[$p->status_stok] }}">{{ $monitor::LABEL[$p->status_stok] }}</span></td>
           <td class="text-end text-nowrap">
-            @if($p->saran > 0 && auth()->user()->hasPermission('procurement.pr.create'))
-              <a class="pp-btn pp-ghost py-0 px-2" style="min-height:34px" href="{{ route('procurement.pr.create', ['cabang_id' => $cabangId, 'isi' => [$p->id => $p->saran]]) }}">+ Buat PR ({{ $n($p->saran) }})</a>
+            @if($p->saran > 0 && auth()->user()->bolehMengajukanPr())
+              <a class="pp-btn pp-ghost py-0 px-2" style="min-height:34px" href="{{ route('procurement.pr.create', ['cabang_id' => $cabangId, 'jenis' => $kelompok, 'isi' => [$p->id => $p->saran]]) }}">+ Buat PR ({{ $n($p->saran) }})</a>
             @endif
             <a class="pp-btn pp-ghost py-0 px-2" style="min-height:34px" href="{{ route('procurement.stok.kartu', [$p->id, 'cabang_id' => $cabangId]) }}" title="Kartu stok"><i class="bi bi-journal-text"></i></a>
             @if($atur)<button type="button" class="pp-btn pp-ghost py-0 px-2 js-batas" style="min-height:34px" data-produk="{{ $p->id }}" data-nama="{{ $p->nama }}" data-min="{{ $p->stok_min }}" data-maks="{{ $p->stok_maks }}"><i class="bi bi-sliders"></i></button>@endif

@@ -378,6 +378,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/distribusi/{distribusi}/batalkan', [DistribusiController::class, 'batalkan'])->name('distribusi.batalkan');
 
             Route::get('/stok', [ProcurementStokController::class, 'index'])->name('stok.index');
+            Route::get('/stok-supplies', [ProcurementStokController::class, 'supplies'])->name('stok.supplies');
             Route::post('/stok/batas', [ProcurementStokController::class, 'simpanBatas'])->name('stok.batas');
             Route::get('/stok/kartu/{produk}', [ProcurementStokController::class, 'kartu'])->name('stok.kartu');
 

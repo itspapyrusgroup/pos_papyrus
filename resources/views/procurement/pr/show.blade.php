@@ -16,6 +16,7 @@
   <div class="pp-title">{{ $pr->nomor_permintaan }}
     <span class="pp-status {{ PR::kelasStatus($pr->status) }}">{{ PR::labelStatus($pr->status) }}</span>
     @if($pr->prioritas !== 'NORMAL')<span class="pp-status pp-prio-{{ $pr->prioritas }}">{{ PR::PRIORITAS[$pr->prioritas] }}</span>@endif
+    <span class="pp-tag">{{ PR::JENIS_BARANG[$pr->jenis_barang] ?? 'Stok Bahan / Inventory' }}</span>
   </div>
 
   @if($budget['ada_pagu'])
@@ -180,7 +181,7 @@
     </div>
   @endif
 
-  @if($milikSendiri || $user->hasPermission('procurement.pr.create'))
+  @if($milikSendiri || $user->bolehMengajukanPr())
     <div class="d-flex flex-wrap gap-2 mb-5 pb-4">
       @if($milikSendiri && $pr->bisaDiedit())
         <a class="pp-btn" href="{{ route('procurement.pr.edit', $pr->id) }}"><i class="bi bi-pencil"></i> Ubah</a>
@@ -191,7 +192,7 @@
         <form method="POST" action="{{ route('procurement.pr.batalkan', $pr->id) }}" data-konfirmasi="Batalkan PR ini? Tindakan ini tidak dapat diurungkan.">@csrf
           <button class="pp-btn pp-danger" type="submit"><i class="bi bi-x-circle"></i> Batalkan</button></form>
       @endif
-      @if($user->hasPermission('procurement.pr.create'))
+      @if($user->bolehMengajukanPr())
         <form method="POST" action="{{ route('procurement.pr.duplikat', $pr->id) }}">@csrf
           <button class="pp-btn pp-ghost" type="submit"><i class="bi bi-copy"></i> Duplikat</button></form>
       @endif

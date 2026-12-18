@@ -23,6 +23,8 @@ class PermintaanBarang extends Model
     public const STATUS_REVISI = 'REVISI';
     public const STATUS_DIBATALKAN = 'DIBATALKAN';
 
+    public const JENIS_BARANG = ['INVENTORY' => 'Stok Bahan / Inventory', 'SUPPLIES' => 'Supplies'];
+
     public const PRIORITAS = ['NORMAL' => 'Normal', 'URGENT' => 'Urgent', 'KRITIS' => 'Kritis'];
 
     protected $table = 'permintaan_barang';
@@ -33,6 +35,7 @@ class PermintaanBarang extends Model
         'perusahaan_id',
         'departemen_id',
         'kategori_budget_id',
+        'jenis_barang',
         'tanggal_permintaan',
         'tanggal_dibutuhkan',
         'prioritas',

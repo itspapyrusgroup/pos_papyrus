@@ -16,13 +16,14 @@ class StokMonitorService
     public const LABEL = ['AMAN' => 'Aman', 'MENIPIS' => 'Menipis', 'HABIS' => 'Habis'];
 
     /** Query produk BARANG yang dilacak stoknya, dengan kolom stok/min/maks/outstanding/harga untuk satu cabang. */
-    public function query(int $cabangId): Builder
+    public function query(int $cabangId, ?string $kelompok = null): Builder
     {
         $po = "'ORDERED','PARTIAL_RECEIVED'";
 
         return Produk::query()
             ->with(['kategoriProduk:id,kode,nama', 'satuan:id,nama'])
             ->where('track_stok', true)
+            ->when($kelompok, fn ($q) => $q->where('produk.kelompok', $kelompok))
             ->whereHas('kategoriProduk', fn ($q) => $q->where('tipe', 'BARANG'))
             ->select('produk.*')
             ->selectSub("SELECT COALESCE(qty,0) FROM stok_cabang WHERE produk_id = produk.id AND cabang_id = {$cabangId} LIMIT 1", 'stok')

@@ -36,7 +36,7 @@
       <i class="bi bi-bell"></i>
       @if($jumlahNotif > 0)<span class="pp-badge">{{ $jumlahNotif > 99 ? '99+' : $jumlahNotif }}</span>@endif
     </a>
-    @if($user->hasPermission('procurement.pr.create'))
+    @if($user->bolehMengajukanPr())
       <a class="pp-btn" href="{{ route('procurement.pr.create') }}"><i class="bi bi-plus-lg"></i><span class="d-none d-sm-inline"> Buat PR Baru</span></a>
     @endif
     <a class="pp-iconbtn d-none d-lg-inline-flex" href="{{ route('home') }}" aria-label="Kembali ke POS" title="Kembali ke POS"><i class="bi bi-box-arrow-left"></i></a>
@@ -62,7 +62,8 @@
       <a class="{{ $aktif('procurement.distribusi.*') }}" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>
     @endif
     @if($user->hasPermission('procurement.stok.read'))
-      <a class="{{ $aktif('procurement.stok.*') }}" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>
+      <a class="{{ $aktif('procurement.stok.index') }} {{ $aktif('procurement.stok.kartu') }}" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>
+      <a class="{{ $aktif('procurement.stok.supplies') }}" href="{{ route('procurement.stok.supplies') }}"><i class="bi bi-basket"></i> Stok Supplies</a>
     @endif
     @if($user->hasPermission('procurement.budget.read'))
       <a class="{{ $aktif('procurement.budget.*') }}" href="{{ route('procurement.budget.index') }}"><i class="bi bi-wallet2"></i> Budget</a>
@@ -125,7 +126,7 @@
     <div class="offcanvas-header"><h5 class="offcanvas-title">Menu Lainnya</h5><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button></div>
     <div class="offcanvas-body d-grid gap-2 pb-4">
       @if($user->hasPermission('procurement.distribusi.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>@endif
-      @if($user->hasPermission('procurement.stok.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a>@endif
+      @if($user->hasPermission('procurement.stok.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a><a class="pp-btn pp-ghost" href="{{ route('procurement.stok.supplies') }}"><i class="bi bi-basket"></i> Stok Supplies</a>@endif
       @if($user->hasPermission('procurement.vendor.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>@endif
       @if($bolehPengaturan)<a class="pp-btn pp-ghost" href="{{ route('procurement.pengaturan.index') }}"><i class="bi bi-gear"></i> Pengaturan</a>@endif
       <a class="pp-btn pp-ghost" href="{{ route('home') }}"><i class="bi bi-box-arrow-left"></i> Kembali ke POS</a>

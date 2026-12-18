@@ -253,6 +253,7 @@ return [
         'procurement.distribusi.batalkan' => 'procurement.distribusi.manage',
         'procurement.distribusi.konfirmasi' => 'procurement.distribusi.confirm',
         'procurement.stok.index' => 'procurement.stok.read',
+        'procurement.stok.supplies' => 'procurement.stok.read',
         'procurement.stok.kartu' => 'procurement.stok.read',
         'procurement.stok.batas' => 'procurement.stok.manage',
         'procurement.budget.index' => 'procurement.budget.read',

@@ -11,10 +11,15 @@ class Produk extends Model
 
     protected $table = 'produk';
 
+    public const KELOMPOK_INVENTORY = 'INVENTORY';
+    public const KELOMPOK_SUPPLIES = 'SUPPLIES';
+    public const KELOMPOK = ['INVENTORY' => 'Stok Bahan / Inventory', 'SUPPLIES' => 'Supplies'];
+
     protected $fillable = [
         'kode',
         'nama',
         'kategori_produk_kode',
+        'kelompok',
         'satuan_id',
         'track_stok',
         'wajib_lampiran',

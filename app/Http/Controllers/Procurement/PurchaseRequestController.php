@@ -49,6 +49,9 @@ class PurchaseRequestController extends Controller
         if ($request->filled('cabang_id')) {
             $query->where('cabang_id', (int) $request->input('cabang_id'));
         }
+        if (in_array($request->input('jenis'), array_keys(PermintaanBarang::JENIS_BARANG), true)) {
+            $query->where('jenis_barang', $request->input('jenis'));
+        }
         if ($request->boolean('milik_saya')) {
             $query->where('dibuat_oleh', $user->id);
         }
@@ -63,9 +66,16 @@ class PurchaseRequestController extends Controller
         ]);
     }
 
+    /** Hanya role pengaju (SPV Front, SPV Produksi, Manager Area) dan Super Admin yang boleh membuat/mengubah/mengajukan PR. */
+    private function pastikanPengaju(Request $request): void
+    {
+        abort_unless($request->user()->bolehMengajukanPr(), 403, 'Hanya SPV Front, SPV Produksi, dan Manager Area yang dapat membuat atau mengajukan PR.');
+    }
+
     public function create(Request $request)
     {
-        $pr = new PermintaanBarang(['tanggal_permintaan' => now(), 'prioritas' => 'NORMAL']);
+        $this->pastikanPengaju($request);
+        $pr = new PermintaanBarang(['tanggal_permintaan' => now(), 'prioritas' => 'NORMAL', 'jenis_barang' => $this->jenisDariRequest($request)]);
 
         // Prefill dari saran reorder stok: ?cabang_id=..&isi[produk_id]=qty
         if ($request->filled('cabang_id')) {
@@ -74,6 +84,9 @@ class PurchaseRequestController extends Controller
         $isi = collect($request->input('isi', []))->filter(fn ($q) => (float) $q > 0);
         if ($isi->isNotEmpty()) {
             $produk = Produk::query()->with('satuan')->whereIn('id', $isi->keys())->get()->keyBy('id');
+            if (!$request->filled('jenis') && $produk->isNotEmpty()) {
+                $pr->jenis_barang = $produk->first()->kelompok ?: 'INVENTORY'; // saran reorder dari halaman stok
+            }
             $harga = $this->hargaTerakhir($produk->keys()->all());
             $pr->setRelation('items', $isi->map(function ($qty, $produkId) use ($produk, $harga) {
                 $p = $produk[$produkId] ?? null;
@@ -88,8 +101,16 @@ class PurchaseRequestController extends Controller
         return view('procurement.pr.form', $this->dataForm($pr));
     }
 
+    private function jenisDariRequest(Request $request): string
+    {
+        $j = strtoupper((string) $request->input('jenis', 'INVENTORY'));
+
+        return array_key_exists($j, PermintaanBarang::JENIS_BARANG) ? $j : 'INVENTORY';
+    }
+
     public function store(Request $request)
     {
+        $this->pastikanPengaju($request);
         $data = $this->validasi($request);
 
         $pr = DB::transaction(function () use ($data, $request) {
@@ -132,6 +153,7 @@ class PurchaseRequestController extends Controller
 
     public function edit(Request $request, PermintaanBarang $permintaanBarang)
     {
+        $this->pastikanPengaju($request);
         $pr = $this->muatLihat($permintaanBarang);
         $this->pastikanBisaDiedit($request, $pr);
         $pr->load(['items.produk', 'lampiran']);
@@ -141,6 +163,7 @@ class PurchaseRequestController extends Controller
 
     public function update(Request $request, PermintaanBarang $permintaanBarang)
     {
+        $this->pastikanPengaju($request);
         $pr = $this->muatLihat($permintaanBarang);
         $this->pastikanBisaDiedit($request, $pr);
         $data = $this->validasi($request);
@@ -166,6 +189,7 @@ class PurchaseRequestController extends Controller
 
     public function ajukan(Request $request, PermintaanBarang $permintaanBarang)
     {
+        $this->pastikanPengaju($request);
         $pr = $this->muatLihat($permintaanBarang);
         abort_unless($this->boleh($request, $pr), 403, 'Hanya pemohon yang dapat mengajukan PR ini.');
 
@@ -196,6 +220,7 @@ class PurchaseRequestController extends Controller
 
     public function duplikat(Request $request, PermintaanBarang $permintaanBarang)
     {
+        $this->pastikanPengaju($request);
         $asal = $this->muatLihat($permintaanBarang)->load('items');
 
         $baru = DB::transaction(function () use ($asal, $request) {
@@ -205,6 +230,7 @@ class PurchaseRequestController extends Controller
                 'perusahaan_id' => $asal->perusahaan_id,
                 'departemen_id' => $asal->departemen_id,
                 'kategori_budget_id' => $asal->kategori_budget_id,
+                'jenis_barang' => $asal->jenis_barang,
                 'tanggal_permintaan' => now()->toDateString(),
                 'prioritas' => $asal->prioritas,
                 'catatan' => $asal->catatan,
@@ -244,6 +270,7 @@ class PurchaseRequestController extends Controller
             ->with('satuan')
             ->where('status', true)
             ->whereHas('kategoriProduk', fn ($k) => $k->where('tipe', 'BARANG'))
+            ->when(in_array($request->query('kelompok'), array_keys(PermintaanBarang::JENIS_BARANG), true), fn ($w) => $w->where('kelompok', $request->query('kelompok')))
             ->when($q !== '', fn ($w) => $w->where(fn ($x) => $x->where('nama', 'like', "%{$q}%")->orWhere('kode', 'like', "%{$q}%")))
             ->orderBy('nama')
             ->limit(20)
@@ -311,6 +338,7 @@ class PurchaseRequestController extends Controller
             'perusahaan_id' => ['required', 'exists:perusahaan,id'],
             'departemen_id' => ['required', 'exists:departemen,id'],
             'kategori_budget_id' => ['required', 'exists:kategori_budget,id'],
+            'jenis_barang' => ['required', 'in:' . implode(',', array_keys(PermintaanBarang::JENIS_BARANG))],
             'tanggal_dibutuhkan' => ['nullable', 'date', 'after_or_equal:today'],
             'prioritas' => ['required', 'in:NORMAL,URGENT,KRITIS'],
             'catatan' => ['nullable', 'string', 'max:2000'],
@@ -332,11 +360,21 @@ class PurchaseRequestController extends Controller
             'lampiran.*' => ['file', 'mimes:' . self::MIMES_LAMPIRAN, 'max:5120'],
         ], [
             'produk_id.required' => 'Tambahkan minimal satu barang.',
+            'jenis_barang.required' => 'Pilih jenis permintaan: Supplies atau Stok Bahan / Inventory.',
             'lampiran.*.mimes' => 'Lampiran harus berupa gambar, PDF, Word, atau Excel.',
             'lampiran.*.max' => 'Ukuran tiap lampiran maksimal 5 MB.',
         ]);
 
         $this->ensureCabangAccessible((int) $data['cabang_id']);
+
+        // Barang master harus sesuai jenis PR (Supplies vs Stok Bahan / Inventory).
+        $idMaster = array_values(array_filter($data['produk_id']));
+        if ($idMaster) {
+            $salah = Produk::query()->whereIn('id', $idMaster)->where('kelompok', '!=', $data['jenis_barang'])->pluck('nama');
+            if ($salah->isNotEmpty()) {
+                throw ValidationException::withMessages(['jenis_barang' => ['Barang berikut bukan kelompok ' . PermintaanBarang::JENIS_BARANG[$data['jenis_barang']] . ': ' . $salah->take(5)->implode(', ') . '.']]);
+            }
+        }
 
         foreach ($data['qty'] as $i => $qty) {
             $punyaMaster = !empty($data['produk_id'][$i] ?? null);
@@ -359,6 +397,7 @@ class PurchaseRequestController extends Controller
             'perusahaan_id' => $data['perusahaan_id'],
             'departemen_id' => $data['departemen_id'],
             'kategori_budget_id' => $data['kategori_budget_id'],
+            'jenis_barang' => $data['jenis_barang'],
             'tanggal_dibutuhkan' => $data['tanggal_dibutuhkan'] ?? null,
             'prioritas' => $data['prioritas'],
             'catatan' => $data['catatan'] ?? null,

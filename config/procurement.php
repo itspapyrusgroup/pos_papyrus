@@ -31,4 +31,7 @@ return [
         'supplier_abaikan' => ['online', 'xyz', 'lainnya', 'lain', 'lainlain', 'umum', 'cash', 'tunai', 'tidakada', '-', 'na', 'tba', 'tbd'],
         'marketplace' => ['shopee', 'tokopedia', 'lazada', 'blibli', 'tiktokshop', 'bukalapak'],
     ],
+
+    // Hanya role ini (selain Super Admin) yang boleh membuat, mengubah, dan mengajukan PR. Dicocokkan tanpa memperhatikan huruf besar/kecil/spasi/simbol.
+    'pr_pengaju_roles' => array_filter(array_map('trim', explode(',', (string) env('PROCUREMENT_PR_ROLES', 'SPV Front,SPV Produksi,Manager Area')))),
 ];

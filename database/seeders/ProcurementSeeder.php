@@ -48,6 +48,17 @@ class ProcurementSeeder extends Seeder
             $roles[$nama] = $role;
         }
 
+        // Role pengaju PR (config procurement.pr_pengaju_roles: SPV Front, SPV Produksi, Manager Area) yang SUDAH ada di POS diberi akses setara Pemohon.
+        // Role tidak dibuat di sini agar tidak menggandakan role dengan ejaan berbeda.
+        $norm = fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+        $pengaju = array_map($norm, (array) config('procurement.pr_pengaju_roles', []));
+        $izinPengaju = Permission::query()->whereIn('kode', $akses['Pemohon'])->pluck('id');
+        foreach (Role::query()->get() as $r) {
+            if (in_array($norm($r->nama), $pengaju, true)) {
+                $r->permissions()->syncWithoutDetaching($izinPengaju);
+            }
+        }
+
         foreach (['PRODUKSI', 'CABANG', 'FRONT', 'M. OPERASIONAL', 'PRODUKSI FFW'] as $nama) {
             Departemen::query()->firstOrCreate(['nama' => $nama], ['status' => true]);
         }
