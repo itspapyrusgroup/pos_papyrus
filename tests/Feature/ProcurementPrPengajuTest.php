@@ -149,4 +149,18 @@ class ProcurementPrPengajuTest extends TestCase
         $this->actingAs($this->user('Finance'))->get(route('procurement.stok.supplies'))->assertOk();
         $this->actingAs($spv)->get(route('procurement.pr.create', ['cabang_id' => $this->cabangId, 'isi' => [$this->produkSup => 5]]))->assertOk()->assertSee('Trash bag besar');
     }
+
+    public function test_menu_pos_lama_yang_kembar_dengan_purchasing_disembunyikan(): void
+    {
+        $admin = User::query()->where('role_id', 1)->first() ?? $this->user('Super Admin');
+
+        $html = $this->actingAs($admin)->get(route('pemasok.index'))->assertOk()->getContent();
+        $this->assertStringNotContainsString('Pesanan Pembelian', $html);
+        $this->assertStringNotContainsString('Penerimaan Barang', $html);
+        $this->assertStringNotContainsString('>&nbsp;Permintaan Barang', $html);
+        $this->assertStringContainsString('Faktur Pembelian', $html);
+
+        config(['procurement.tampilkan_menu_lama' => true]);
+        $this->actingAs($admin)->get(route('pemasok.index'))->assertOk()->assertSee('Pesanan Pembelian');
+    }
 }

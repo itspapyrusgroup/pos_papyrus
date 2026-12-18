@@ -1,6 +1,8 @@
 @php
   use App\Models\ShiftKasir;
 
+  $menuLama = (bool) config('procurement.tampilkan_menu_lama', false);
+
   $user = auth()->user();
   $can = static fn(string $permission): bool => $user?->hasPermission($permission) ?? false;
   $canAny = static function (array $permissions) use ($can): bool {
@@ -81,13 +83,13 @@
     ['persediaan.satuan.read', 'persediaan.satuan'],
     ['persediaan.golongan.read', 'persediaan.golongan'],
     ['persediaan.stok.read', 'persediaan.stok'],
-    ['permintaan_barang.read', 'permintaan-barang.index'],
-    ['pembelian.pesanan.read', 'pembelian.pesanan'],
-    ['pembelian.penerimaan.read', 'pembelian.penerimaan'],
+    ...($menuLama ? [['permintaan_barang.read', 'permintaan-barang.index']] : []),
+    ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
+    ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
     ['pembelian.faktur.read', 'pembelian.faktur'],
     ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
     ['pembelian.retur.read', 'pembelian.retur'],
-    ['pemasok.read', 'pemasok.index'],
+    ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
     ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
   ]);
 
@@ -118,16 +120,16 @@
     ['persediaan.satuan.read', 'persediaan.satuan'],
     ['persediaan.golongan.read', 'persediaan.golongan'],
     ['persediaan.stok.read', 'persediaan.stok'],
-    ['permintaan_barang.read', 'permintaan-barang.index'],
+    ...($menuLama ? [['permintaan_barang.read', 'permintaan-barang.index']] : []),
   ]);
 
   $showPembelian = $canAnyRoute([
-    ['pembelian.pesanan.read', 'pembelian.pesanan'],
-    ['pembelian.penerimaan.read', 'pembelian.penerimaan'],
+    ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
+    ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
     ['pembelian.faktur.read', 'pembelian.faktur'],
     ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
     ['pembelian.retur.read', 'pembelian.retur'],
-    ['pemasok.read', 'pemasok.index'],
+    ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
     ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
   ]);
 
@@ -448,7 +450,7 @@
                   <a href="{{ route('persediaan.stok.penyesuaian') }}"><i class="bi bi-circle"></i>&nbsp;Penyesuaian Stok</a>
                 </li>
               @endif
-              @if($canRoute('permintaan_barang.read', 'permintaan-barang.index'))
+              @if($canRoute('permintaan_barang.read', 'permintaan-barang.index') && $menuLama)
                 <li class="{{ request()->is('permintaan-barang*') ? 'mm-active' : '' }}">
                   <a href="{{ route('permintaan-barang.index') }}"><i class="bi bi-circle"></i>&nbsp;Permintaan Barang</a>
                 </li>
@@ -473,12 +475,12 @@
               <div class="menu-title">Pembelian</div>
             </a>
             <ul>
-              @if($canRoute('pembelian.pesanan.read', 'pembelian.pesanan'))
+              @if($canRoute('pembelian.pesanan.read', 'pembelian.pesanan') && $menuLama)
                 <li class="{{ request()->is('pembelian/pesanan') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.pesanan') }}"><i class="bi bi-circle"></i>&nbsp;Pesanan Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.penerimaan.read', 'pembelian.penerimaan'))
+              @if($canRoute('pembelian.penerimaan.read', 'pembelian.penerimaan') && $menuLama)
                 <li class="{{ request()->is('pembelian/penerimaan') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.penerimaan') }}"><i class="bi bi-circle"></i>&nbsp;Penerimaan Barang</a>
                 </li>
@@ -498,7 +500,7 @@
                   <a href="{{ route('pembelian.retur') }}"><i class="bi bi-circle"></i>&nbsp;Retur Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pemasok.read', 'pemasok.index'))
+              @if($canRoute('pemasok.read', 'pemasok.index') && $menuLama)
                 <li class="{{ request()->is('pemasok') ? 'mm-active' : '' }}">
                   <a href="{{ route('pemasok.index') }}"><i class="bi bi-circle"></i>&nbsp;Pemasok</a>
                 </li>
