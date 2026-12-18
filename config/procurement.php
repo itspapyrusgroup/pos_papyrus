@@ -38,4 +38,7 @@ return [
     // PR yang diajukan role ini wajib lebih dulu disetujui oleh role "approver awal" (Manager Area) sebelum jenjang berdasarkan nominal.
     'pr_spv_roles' => array_filter(array_map('trim', explode(',', (string) env('PROCUREMENT_PR_SPV_ROLES', 'SPV Front,SPV Produksi')))),
     'pr_approver_awal_role' => env('PROCUREMENT_PR_APPROVER_AWAL', 'Manager Area'),
+
+    // Menu POS lama (Permintaan Barang, Pesanan Pembelian, Penerimaan Barang, Pemasok) kembar dengan modul Purchasing → disembunyikan.
+    'tampilkan_menu_lama' => (bool) env('PROCUREMENT_TAMPILKAN_MENU_LAMA', false),
 ];
