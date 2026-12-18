@@ -39,7 +39,7 @@ return [
     'pr_spv_roles' => array_filter(array_map('trim', explode(',', (string) env('PROCUREMENT_PR_SPV_ROLES', 'SPV Front,SPV Produksi')))),
     'pr_approver_awal_role' => env('PROCUREMENT_PR_APPROVER_AWAL', 'Manager Area'),
 
-    // Menu POS lama (Permintaan Barang, Pesanan, Penerimaan, Pemasok, Faktur, Pembayaran, Retur) kembar dengan modul Purchasing → disembunyikan.
+    // Menu POS lama (Permintaan Barang, Pesanan, Penerimaan, Pemasok, Faktur, Pembayaran, Retur, Kategori Pemasok) kembar dengan modul Purchasing → disembunyikan.
     'tampilkan_menu_lama' => (bool) env('PROCUREMENT_TAMPILKAN_MENU_LAMA', false),
 
     // Faktur supplier: selisih harga terhadap PO di atas persen ini wajib diberi alasan.

@@ -160,6 +160,8 @@ class ProcurementPrPengajuTest extends TestCase
         $this->assertStringNotContainsString('>&nbsp;Permintaan Barang', $html);
         $this->assertStringNotContainsString('Faktur Pembelian', $html);
         $this->assertStringNotContainsString('Retur Pembelian', $html);
+        $this->assertStringNotContainsString('Kategori Pemasok', $html);
+        $this->assertStringNotContainsString('>Pembelian</div>', $html); // grup menu Pembelian hilang
 
         config(['procurement.tampilkan_menu_lama' => true]);
         $this->actingAs($admin)->get(route('pemasok.index'))->assertOk()->assertSee('Pesanan Pembelian')->assertSee('Faktur Pembelian');
