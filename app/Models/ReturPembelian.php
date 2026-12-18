@@ -21,7 +21,17 @@ class ReturPembelian extends Model
         'status',
         'dibuat_oleh',
         'catatan',
+        'dibatalkan_at',
+        'dibatalkan_oleh',
+        'alasan_batal',
     ];
+
+    protected $casts = ['tanggal_retur' => 'date', 'dibatalkan_at' => 'datetime'];
+
+    public function dibatalkan(): bool
+    {
+        return $this->dibatalkan_at !== null;
+    }
 
     public function penerimaanBarang()
     {

@@ -193,3 +193,14 @@ Menu Import Data → Riwayat Pembelian. Selain tabel datar, kini membaca berkas 
 - Syarat: ada user Manager Area aktif yang punya akses cabang PR. Jalur dibekukan saat PR diajukan; pratinjau jalur di form ikut menampilkannya.
 - Setelah deploy jalankan `php artisan db:seed --class=ProcurementSeeder` agar Manager Area mendapat izin approval.
 - Jalur nominal tetap harus dikonfigurasi (Pengaturan → Aturan Approval); tanpa itu pengajuan tetap ditolak.
+
+## Tagihan Supplier, Hutang & Retur (pindahan modul Pembelian POS)
+
+Faktur, Pembayaran, dan Retur dari menu Pembelian POS dipindah ke Purchasing (menu **Tagihan & Hutang** dan **Retur Pembelian**). Tabel lama dipakai ulang; URL lama (`/pembelian/faktur|pembayaran|retur|pesanan|penerimaan`) dialihkan ke Purchasing.
+
+- **Faktur** dibuat dari PO dengan pencocokan 3 arah: qty ditagih ≤ barang diterima (GR) − retur − sudah difakturkan. Harga menyimpang > `PROCUREMENT_TOLERANSI_HARGA` (default 2%) dari PO wajib alasan. No. faktur vendor dicek agar tidak ganda. Jatuh tempo otomatis dari termin vendor. Nomor `FPB-YYMM-####`.
+- **Pembayaran** (`BYR-YYMM-####`) tidak boleh melebihi sisa (dulu dipotong diam-diam); ada no. referensi transfer. Tidak ada hapus: pembayaran/faktur **dibatalkan** dengan alasan dan jejak audit; faktur berbayar harus membatalkan pembayarannya dulu.
+- **Hutang**: ringkasan per vendor dengan umur hutang (belum JT, 1–30, 31–60, >60 hari), filter faktur terlambat/lunas/batal.
+- **Retur** (`RTB-YYMM-####`) dari GR terposting: stok langsung keluar, alasan wajib, qty dibatasi sisa; pembatalan mengembalikan stok. Retur mengurangi qty yang boleh ditagih.
+- Izin baru: `procurement.tagihan.read|manage`, `procurement.retur.read|manage`. Migrasi menyalin izin Pembelian lama ke izin baru; `ProcurementSeeder` mengisi role Purchasing/Finance/Inventory/Owner/Manager Purchasing.
+- Menu lama POS tersembunyi (`PROCUREMENT_TAMPILKAN_MENU_LAMA=true` untuk menampilkan lagi). Tabel & data lama tidak dihapus.
