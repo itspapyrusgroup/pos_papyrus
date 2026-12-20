@@ -57,6 +57,9 @@ class DistribusiService
                 if (!$item || !$item->produk_id) {
                     throw $this->galat('Baris PR tidak valid.');
                 }
+                if ((float) $item->qty_diterima <= 0) {
+                    throw $this->galat("{$item->namaTampil()} belum diterima via GR. Distribusi hanya bisa dibuat setelah barang diterima.");
+                }
                 if ($qty > $this->sisaDistribusi($item) + PurchaseOrderService::TOLERANSI) {
                     throw $this->galat("Qty {$item->namaTampil()} melebihi yang tersedia untuk didistribusikan ({$this->sisaDistribusi($item)}).");
                 }

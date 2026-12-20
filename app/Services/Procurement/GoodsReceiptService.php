@@ -138,6 +138,11 @@ class GoodsReceiptService
             foreach ($gr->items as $it) {
                 $qty = (float) $it->qty_terima;
                 if ($qty > 0) {
+                    // Cek apakah barang sudah terdistribusi — tidak boleh batalkan GR bila sudah.
+                    $itemPr = PermintaanBarangItem::query()->find(optional($po->items->firstWhere('id', $it->pesanan_pembelian_item_id))->permintaan_barang_item_id);
+                    if ($itemPr && (float) $itemPr->qty_didistribusi > 0) {
+                        throw $this->galat("Barang {$it->produk?->nama} sudah terdistribusi. Batalkan distribusinya terlebih dahulu sebelum membatalkan GR ini.");
+                    }
                     // Mutasi balik; gagal bila stok sudah terpakai/terdistribusi (saldo tidak cukup).
                     $this->stok->keluar($it->produk_id, $gr->cabang_id, $qty, 'PEMBATALAN_GR', 'penerimaan_barang', $gr->id, "Pembatalan GR {$gr->nomor_penerimaan}");
                     $itemPr = PermintaanBarangItem::query()->find(optional($po->items->firstWhere('id', $it->pesanan_pembelian_item_id))->permintaan_barang_item_id);

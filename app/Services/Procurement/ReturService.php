@@ -5,6 +5,8 @@ namespace App\Services\Procurement;
 use App\Models\AuditLog;
 use App\Models\PenerimaanBarang;
 use App\Models\PenerimaanBarangItem;
+use App\Models\PermintaanBarangItem;
+use App\Models\PesananPembelianItem;
 use App\Models\ReturPembelian;
 use App\Models\User;
 use App\Services\StokService;
@@ -72,6 +74,13 @@ class ReturService
             foreach ($dipakai as [$item, $qty, $alasan]) {
                 $retur->items()->create(['penerimaan_barang_item_id' => $item->id, 'produk_id' => $item->produk_id, 'qty' => $qty, 'alasan_retur' => $alasan]);
                 $this->stok->keluar($item->produk_id, $gr->cabang_id, $qty, 'RETUR', 'retur_pembelian', $retur->id, "Retur {$retur->nomor_retur} (GR {$gr->nomor_penerimaan})");
+
+                // Kurangi qty_diterima di baris PR agar sisaDistribusi() tidak menghitung lebih.
+                $poItem = PesananPembelianItem::query()->find($item->pesanan_pembelian_item_id);
+                if ($poItem?->permintaan_barang_item_id) {
+                    PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)
+                        ->update(['qty_diterima' => DB::raw("GREATEST(COALESCE(qty_diterima,0) - {$qty}, 0)")]);
+                }
             }
 
             AuditLog::catat($retur, 'buat', null, ['gr' => $gr->nomor_penerimaan, 'baris' => count($dipakai)], $catatan, $user);
@@ -93,6 +102,14 @@ class ReturService
             }
             foreach ($retur->items as $it) {
                 $this->stok->masuk($it->produk_id, $retur->cabang_id, (float) $it->qty, 'PEMBATALAN_RETUR', 'retur_pembelian', $retur->id, "Pembatalan retur {$retur->nomor_retur}");
+
+                // Kembalikan qty_diterima di baris PR.
+                $grItem = PenerimaanBarangItem::query()->find($it->penerimaan_barang_item_id);
+                $poItem = $grItem ? PesananPembelianItem::query()->find($grItem->pesanan_pembelian_item_id) : null;
+                if ($poItem?->permintaan_barang_item_id) {
+                    PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)
+                        ->increment('qty_diterima', (float) $it->qty);
+                }
             }
             $retur->update(['dibatalkan_at' => now(), 'dibatalkan_oleh' => $user->id, 'alasan_batal' => $alasan]);
             AuditLog::catat($retur, 'batalkan', ['status' => 'POSTED'], ['status' => 'DIBATALKAN'], $alasan, $user);
