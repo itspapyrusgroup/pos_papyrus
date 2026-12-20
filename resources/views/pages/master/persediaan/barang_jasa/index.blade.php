@@ -323,6 +323,13 @@
                             </select>
                         </div>
                         <div class="col-md-4">
+                            <label class="form-label">Kelompok (Purchasing)</label>
+                            <select name="kelompok" class="form-select">
+                                <option value="INVENTORY">Stok Bahan / Inventory</option>
+                                <option value="SUPPLIES">Supplies</option>
+                            </select>
+                        </div>
+                        <div class="col-md-4">
                             <label class="form-label">Wajib Lampiran</label>
                             <select name="wajib_lampiran" class="form-select">
                                 <option value="0">Tidak</option>
@@ -502,6 +509,13 @@
                                 <select name="track_stok" class="form-select">
                                     <option value="1" {{ $item->track_stok ? 'selected' : '' }}>Ya</option>
                                     <option value="0" {{ !$item->track_stok ? 'selected' : '' }}>Tidak</option>
+                                </select>
+                            </div>
+                            <div class="col-md-4">
+                                <label class="form-label">Kelompok (Purchasing)</label>
+                                <select name="kelompok" class="form-select">
+                                    <option value="INVENTORY" {{ ($item->kelompok ?? 'INVENTORY') === 'INVENTORY' ? 'selected' : '' }}>Stok Bahan / Inventory</option>
+                                    <option value="SUPPLIES" {{ ($item->kelompok ?? '') === 'SUPPLIES' ? 'selected' : '' }}>Supplies</option>
                                 </select>
                             </div>
                             <div class="col-md-4">

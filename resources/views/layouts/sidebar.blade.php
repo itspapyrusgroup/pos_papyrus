@@ -1,6 +1,8 @@
 @php
   use App\Models\ShiftKasir;
 
+  $menuLama = (bool) config('procurement.tampilkan_menu_lama', false);
+
   $user = auth()->user();
   $can = static fn(string $permission): bool => $user?->hasPermission($permission) ?? false;
   $canAny = static function (array $permissions) use ($can): bool {
@@ -81,14 +83,14 @@
     ['persediaan.satuan.read', 'persediaan.satuan'],
     ['persediaan.golongan.read', 'persediaan.golongan'],
     ['persediaan.stok.read', 'persediaan.stok'],
-    ['permintaan_barang.read', 'permintaan-barang.index'],
-    ['pembelian.pesanan.read', 'pembelian.pesanan'],
-    ['pembelian.penerimaan.read', 'pembelian.penerimaan'],
-    ['pembelian.faktur.read', 'pembelian.faktur'],
-    ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
-    ['pembelian.retur.read', 'pembelian.retur'],
-    ['pemasok.read', 'pemasok.index'],
-    ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
+    ...($menuLama ? [['permintaan_barang.read', 'permintaan-barang.index']] : []),
+    ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
+    ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
+    ...($menuLama ? [['pembelian.faktur.read', 'pembelian.faktur']] : []),
+    ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
+    ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
+    ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
+    ...($menuLama ? [['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok']] : []),
   ]);
 
   $showKonfigurasi = $canAnyRoute([
@@ -101,6 +103,7 @@
     ['konfigurasi.karyawan.read', 'konfigurasi.karyawan'],
     ['member.referral.manage', 'konfigurasi.member-referral'],
     ['konfigurasi.role_user.read', 'konfigurasi.role-karyawan'],
+    ['konfigurasi.api_klien.manage', 'konfigurasi.api-klien'],
     ['finance.metode_pembayaran.view', 'metode-pembayaran'],
   ]);
 
@@ -117,17 +120,17 @@
     ['persediaan.satuan.read', 'persediaan.satuan'],
     ['persediaan.golongan.read', 'persediaan.golongan'],
     ['persediaan.stok.read', 'persediaan.stok'],
-    ['permintaan_barang.read', 'permintaan-barang.index'],
+    ...($menuLama ? [['permintaan_barang.read', 'permintaan-barang.index']] : []),
   ]);
 
   $showPembelian = $canAnyRoute([
-    ['pembelian.pesanan.read', 'pembelian.pesanan'],
-    ['pembelian.penerimaan.read', 'pembelian.penerimaan'],
-    ['pembelian.faktur.read', 'pembelian.faktur'],
-    ['pembelian.pembayaran.read', 'pembelian.pembayaran'],
-    ['pembelian.retur.read', 'pembelian.retur'],
-    ['pemasok.read', 'pemasok.index'],
-    ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
+    ...($menuLama ? [['pembelian.pesanan.read', 'pembelian.pesanan']] : []),
+    ...($menuLama ? [['pembelian.penerimaan.read', 'pembelian.penerimaan']] : []),
+    ...($menuLama ? [['pembelian.faktur.read', 'pembelian.faktur']] : []),
+    ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
+    ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
+    ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
+    ...($menuLama ? [['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok']] : []),
   ]);
 
   $showLaporanItems = $canAny([
@@ -349,6 +352,11 @@
                   <a href="{{ route('konfigurasi.role-karyawan') }}"><i class="bi bi-circle"></i>&nbsp;Role Karyawan</a>
                 </li>
               @endif
+              @if($canRoute('konfigurasi.api_klien.manage', 'konfigurasi.api-klien'))
+                <li class="{{ request()->is('konfigurasi/api-klien') ? 'mm-active' : '' }}">
+                  <a href="{{ route('konfigurasi.api-klien') }}"><i class="bi bi-circle"></i>&nbsp;API Aplikasi Eksternal</a>
+                </li>
+              @endif
               @if($canRoute('finance.metode_pembayaran.view', 'metode-pembayaran'))
                 <li class="{{ request()->is('metode-pembayaran') ? 'mm-active' : '' }}">
                   <a href="{{ route('metode-pembayaran') }}"><i class="bi bi-circle"></i>&nbsp;Metode Pembayaran</a>
@@ -442,12 +450,21 @@
                   <a href="{{ route('persediaan.stok.penyesuaian') }}"><i class="bi bi-circle"></i>&nbsp;Penyesuaian Stok</a>
                 </li>
               @endif
-              @if($canRoute('permintaan_barang.read', 'permintaan-barang.index'))
+              @if($canRoute('permintaan_barang.read', 'permintaan-barang.index') && $menuLama)
                 <li class="{{ request()->is('permintaan-barang*') ? 'mm-active' : '' }}">
                   <a href="{{ route('permintaan-barang.index') }}"><i class="bi bi-circle"></i>&nbsp;Permintaan Barang</a>
                 </li>
               @endif
             </ul>
+          </li>
+        @endif
+
+        @if($canRoute('procurement.access', 'procurement.home'))
+          <li class="{{ request()->is('procurement*') ? 'mm-active' : '' }}">
+            <a href="{{ route('procurement.home') }}">
+              <div class="parent-icon"><i class="bi bi-bag-check"></i></div>
+              <div class="menu-title">Purchasing</div>
+            </a>
           </li>
         @endif
 
@@ -458,37 +475,37 @@
               <div class="menu-title">Pembelian</div>
             </a>
             <ul>
-              @if($canRoute('pembelian.pesanan.read', 'pembelian.pesanan'))
+              @if($canRoute('pembelian.pesanan.read', 'pembelian.pesanan') && $menuLama)
                 <li class="{{ request()->is('pembelian/pesanan') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.pesanan') }}"><i class="bi bi-circle"></i>&nbsp;Pesanan Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.penerimaan.read', 'pembelian.penerimaan'))
+              @if($canRoute('pembelian.penerimaan.read', 'pembelian.penerimaan') && $menuLama)
                 <li class="{{ request()->is('pembelian/penerimaan') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.penerimaan') }}"><i class="bi bi-circle"></i>&nbsp;Penerimaan Barang</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.faktur.read', 'pembelian.faktur'))
+              @if($canRoute('pembelian.faktur.read', 'pembelian.faktur') && $menuLama)
                 <li class="{{ request()->is('pembelian/faktur') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.faktur') }}"><i class="bi bi-circle"></i>&nbsp;Faktur Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.pembayaran.read', 'pembelian.pembayaran'))
+              @if($canRoute('pembelian.pembayaran.read', 'pembelian.pembayaran') && $menuLama)
                 <li class="{{ request()->is('pembelian/pembayaran') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.pembayaran') }}"><i class="bi bi-circle"></i>&nbsp;Pembayaran Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.retur.read', 'pembelian.retur'))
+              @if($canRoute('pembelian.retur.read', 'pembelian.retur') && $menuLama)
                 <li class="{{ request()->is('pembelian/retur*') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.retur') }}"><i class="bi bi-circle"></i>&nbsp;Retur Pembelian</a>
                 </li>
               @endif
-              @if($canRoute('pemasok.read', 'pemasok.index'))
+              @if($canRoute('pemasok.read', 'pemasok.index') && $menuLama)
                 <li class="{{ request()->is('pemasok') ? 'mm-active' : '' }}">
                   <a href="{{ route('pemasok.index') }}"><i class="bi bi-circle"></i>&nbsp;Pemasok</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'))
+              @if($canRoute('pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok') && $menuLama)
                 <li class="{{ request()->is('pembelian/kategori-pemasok') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.kategori-pemasok') }}"><i class="bi bi-circle"></i>&nbsp;Kategori Pemasok</a>
                 </li>

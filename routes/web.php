@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AddonController;
+use App\Http\Controllers\ApiKlienController;
 use App\Http\Controllers\ActiveCabangController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\DashboardController;
@@ -41,6 +42,21 @@ use App\Http\Controllers\Pembelian\PenerimaanBarangController;
 use App\Http\Controllers\Pembelian\PesananPembelianController;
 use App\Http\Controllers\Pembelian\ReturPembelianController;
 use App\Http\Controllers\PermintaanBarangController;
+use App\Http\Controllers\Procurement\ApprovalController;
+use App\Http\Controllers\Procurement\HomeController as ProcurementHomeController;
+use App\Http\Controllers\Procurement\NotifikasiController;
+use App\Http\Controllers\Procurement\ReturController as ProcurementReturController;
+use App\Http\Controllers\Procurement\TagihanController;
+use App\Http\Controllers\Procurement\PengaturanController as ProcurementPengaturanController;
+use App\Http\Controllers\Procurement\BudgetController as ProcurementBudgetController;
+use App\Http\Controllers\Procurement\ImportController as ProcurementImportController;
+use App\Http\Controllers\Procurement\LaporanController as ProcurementLaporanController;
+use App\Http\Controllers\Procurement\DistribusiController;
+use App\Http\Controllers\Procurement\GoodsReceiptController;
+use App\Http\Controllers\Procurement\PurchaseOrderController;
+use App\Http\Controllers\Procurement\StokController as ProcurementStokController;
+use App\Http\Controllers\Procurement\VendorController;
+use App\Http\Controllers\Procurement\PurchaseRequestController;
 use App\Http\Controllers\Persediaan\BarangJasaController;
 use App\Http\Controllers\Persediaan\GolonganController;
 use App\Http\Controllers\Persediaan\SatuanController;
@@ -60,6 +76,10 @@ use App\Http\Controllers\TransaksiPenjualanController;
 use Illuminate\Support\Facades\Route;
 
 // Halaman fallback offline untuk Service Worker (tidak perlu auth)
+// Tautan PDF PO untuk vendor (WhatsApp): tanpa login, wajib signed URL & kedaluwarsa otomatis.
+Route::get('/po-publik/{pesananPembelian}/pdf', [PurchaseOrderController::class, 'pdfPublik'])
+    ->middleware('signed')->name('po.pdf-publik');
+
 Route::get('/offline', function () {
     return view('offline');
 })->name('offline');
@@ -284,12 +304,131 @@ Route::middleware('auth')->group(function () {
             Route::put('/karyawan/{karyawan}', [KaryawanController::class, 'update'])->name('konfigurasi.karyawan.update');
             Route::delete('/karyawan/{karyawan}', [KaryawanController::class, 'destroy'])->name('konfigurasi.karyawan.destroy');
 
+            Route::get('/api-klien', [ApiKlienController::class, 'index'])->name('konfigurasi.api-klien');
+            Route::post('/api-klien', [ApiKlienController::class, 'store'])->name('konfigurasi.api-klien.store');
+            Route::put('/api-klien/{apiKlien}', [ApiKlienController::class, 'update'])->name('konfigurasi.api-klien.update');
+            Route::post('/api-klien/{apiKlien}/token-baru', [ApiKlienController::class, 'tokenBaru'])->name('konfigurasi.api-klien.token');
+            Route::delete('/api-klien/{apiKlien}', [ApiKlienController::class, 'destroy'])->name('konfigurasi.api-klien.destroy');
             Route::get('/role-karyawan', [RoleUserController::class, 'index'])->name('konfigurasi.role-karyawan');
             Route::get('/role-karyawan/create', [RoleUserController::class, 'create'])->name('konfigurasi.role-karyawan.create');
             Route::post('/role-karyawan', [RoleUserController::class, 'store'])->name('konfigurasi.role-karyawan.store');
             Route::get('/role-karyawan/{role}/edit', [RoleUserController::class, 'edit'])->name('konfigurasi.role-karyawan.edit');
             Route::put('/role-karyawan/{role}', [RoleUserController::class, 'update'])->name('konfigurasi.role-karyawan.update');
             Route::delete('/role-karyawan/{role}', [RoleUserController::class, 'destroy'])->name('konfigurasi.role-karyawan.destroy');
+        });
+
+        // Modul Purchasing & Procurement (area terpisah, session & auth sama dengan POS).
+        Route::prefix('procurement')->name('procurement.')->group(function () {
+            Route::get('/', [ProcurementHomeController::class, 'index'])->name('home');
+
+            Route::get('/pr', [PurchaseRequestController::class, 'index'])->name('pr.index');
+            Route::get('/pr/baru', [PurchaseRequestController::class, 'create'])->name('pr.create');
+            Route::post('/pr', [PurchaseRequestController::class, 'store'])->name('pr.store');
+            Route::get('/pr/produk-cari', [PurchaseRequestController::class, 'produkCari'])->name('pr.produk-cari');
+            Route::get('/pr/jalur', [PurchaseRequestController::class, 'jalur'])->name('pr.jalur');
+            Route::get('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'show'])->name('pr.show');
+            Route::get('/pr/{permintaanBarang}/ubah', [PurchaseRequestController::class, 'edit'])->name('pr.edit');
+            Route::put('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'update'])->name('pr.update');
+            Route::post('/pr/{permintaanBarang}/ajukan', [PurchaseRequestController::class, 'ajukan'])->name('pr.ajukan');
+            Route::post('/pr/{permintaanBarang}/batalkan', [PurchaseRequestController::class, 'batalkan'])->name('pr.batalkan');
+            Route::post('/pr/{permintaanBarang}/tutup', [PurchaseRequestController::class, 'tutup'])->name('pr.tutup');
+            Route::post('/pr/{permintaanBarang}/duplikat', [PurchaseRequestController::class, 'duplikat'])->name('pr.duplikat');
+            Route::get('/lampiran/{lampiran}', [PurchaseRequestController::class, 'unduhLampiran'])->name('lampiran.download');
+
+            Route::get('/approval', [ApprovalController::class, 'index'])->name('approval.index');
+            Route::post('/pr/{permintaanBarang}/setujui', [ApprovalController::class, 'setujui'])->name('pr.setujui');
+            Route::post('/pr/{permintaanBarang}/tolak', [ApprovalController::class, 'tolak'])->name('pr.tolak');
+            Route::post('/pr/{permintaanBarang}/revisi', [ApprovalController::class, 'revisi'])->name('pr.revisi');
+
+            Route::get('/notifikasi', [NotifikasiController::class, 'index'])->name('notifikasi.index');
+            Route::post('/notifikasi/baca-semua', [NotifikasiController::class, 'bacaSemua'])->name('notifikasi.baca-semua');
+            Route::post('/notifikasi/{id}/baca', [NotifikasiController::class, 'baca'])->name('notifikasi.baca');
+
+            Route::get('/vendor', [VendorController::class, 'index'])->name('vendor.index');
+            Route::post('/vendor', [VendorController::class, 'store'])->name('vendor.store');
+            Route::get('/vendor/{pemasok}', [VendorController::class, 'show'])->name('vendor.show');
+            Route::put('/vendor/{pemasok}', [VendorController::class, 'update'])->name('vendor.update');
+
+            Route::get('/po', [PurchaseOrderController::class, 'index'])->name('po.index');
+            Route::get('/po/antrean', [PurchaseOrderController::class, 'antrean'])->name('po.antrean');
+            Route::get('/po/bandingkan', [PurchaseOrderController::class, 'bandingkan'])->name('po.bandingkan');
+            Route::get('/po/produk-cari', [PurchaseOrderController::class, 'produkCari'])->name('po.produk-cari');
+            Route::post('/po/tautkan', [PurchaseOrderController::class, 'tautkan'])->name('po.tautkan');
+            Route::post('/po', [PurchaseOrderController::class, 'store'])->name('po.store');
+            Route::get('/po/{pesananPembelian}', [PurchaseOrderController::class, 'show'])->name('po.show');
+            Route::get('/po/{pesananPembelian}/ubah', [PurchaseOrderController::class, 'edit'])->name('po.edit');
+            Route::put('/po/{pesananPembelian}', [PurchaseOrderController::class, 'update'])->name('po.update');
+            Route::post('/po/{pesananPembelian}/terbitkan', [PurchaseOrderController::class, 'terbitkan'])->name('po.terbitkan');
+            Route::post('/po/{pesananPembelian}/batalkan', [PurchaseOrderController::class, 'batalkan'])->name('po.batalkan');
+            Route::post('/po/{pesananPembelian}/revisi', [PurchaseOrderController::class, 'revisi'])->name('po.revisi');
+            Route::get('/po/{pesananPembelian}/pdf', [PurchaseOrderController::class, 'pdf'])->name('po.pdf');
+            Route::get('/po/{pesananPembelian}/bukti', [PurchaseOrderController::class, 'bukti'])->name('po.bukti');
+
+            Route::get('/gr', [GoodsReceiptController::class, 'index'])->name('gr.index');
+            Route::get('/gr/po/{pesananPembelian}/terima', [GoodsReceiptController::class, 'create'])->name('gr.create');
+            Route::post('/gr/po/{pesananPembelian}', [GoodsReceiptController::class, 'store'])->name('gr.store');
+            Route::get('/gr/{penerimaanBarang}', [GoodsReceiptController::class, 'show'])->name('gr.show');
+
+            Route::get('/tagihan', [TagihanController::class, 'index'])->name('tagihan.index');
+            Route::get('/tagihan/baru', [TagihanController::class, 'pilihPo'])->name('tagihan.pilih-po');
+            Route::get('/tagihan/po/{pesananPembelian}', [TagihanController::class, 'create'])->name('tagihan.create');
+            Route::post('/tagihan/po/{pesananPembelian}', [TagihanController::class, 'store'])->name('tagihan.store');
+            Route::get('/tagihan/{fakturPembelian}', [TagihanController::class, 'show'])->name('tagihan.show');
+            Route::get('/tagihan/{fakturPembelian}/pdf', [TagihanController::class, 'pdf'])->name('tagihan.pdf');
+            Route::post('/tagihan/{fakturPembelian}/bayar', [TagihanController::class, 'bayar'])->name('tagihan.bayar');
+            Route::post('/tagihan/{fakturPembelian}/batalkan', [TagihanController::class, 'batalFaktur'])->name('tagihan.batalkan');
+            Route::post('/pembayaran/{pembayaranPembelian}/batalkan', [TagihanController::class, 'batalBayar'])->name('tagihan.batal-bayar');
+
+            Route::get('/retur', [ProcurementReturController::class, 'index'])->name('retur.index');
+            Route::get('/retur/gr/{penerimaanBarang}', [ProcurementReturController::class, 'create'])->name('retur.create');
+            Route::post('/retur/gr/{penerimaanBarang}', [ProcurementReturController::class, 'store'])->name('retur.store');
+            Route::get('/retur/{returPembelian}', [ProcurementReturController::class, 'show'])->name('retur.show');
+            Route::get('/retur/{returPembelian}/pdf', [ProcurementReturController::class, 'pdf'])->name('retur.pdf');
+            Route::post('/retur/{returPembelian}/batalkan', [ProcurementReturController::class, 'batal'])->name('retur.batal');
+            Route::post('/gr/{penerimaanBarang}/batalkan', [GoodsReceiptController::class, 'batalkan'])->name('gr.batalkan');
+            Route::get('/gr/{penerimaanBarang}/foto/{jenis}', [GoodsReceiptController::class, 'foto'])->whereIn('jenis', ['surat-jalan', 'barang'])->name('gr.foto');
+
+            Route::get('/distribusi', [DistribusiController::class, 'index'])->name('distribusi.index');
+            Route::get('/distribusi/pr/{permintaanBarang}/baru', [DistribusiController::class, 'create'])->name('distribusi.create');
+            Route::post('/distribusi/pr/{permintaanBarang}', [DistribusiController::class, 'store'])->name('distribusi.store');
+            Route::get('/distribusi/{distribusi}', [DistribusiController::class, 'show'])->name('distribusi.show');
+            Route::post('/distribusi/{distribusi}/kirim', [DistribusiController::class, 'kirim'])->name('distribusi.kirim');
+            Route::post('/distribusi/{distribusi}/konfirmasi', [DistribusiController::class, 'konfirmasi'])->name('distribusi.konfirmasi');
+            Route::post('/distribusi/{distribusi}/batalkan', [DistribusiController::class, 'batalkan'])->name('distribusi.batalkan');
+
+            Route::get('/stok', [ProcurementStokController::class, 'index'])->name('stok.index');
+            Route::get('/stok-supplies', [ProcurementStokController::class, 'supplies'])->name('stok.supplies');
+            Route::post('/stok/batas', [ProcurementStokController::class, 'simpanBatas'])->name('stok.batas');
+            Route::get('/stok/kartu/{produk}', [ProcurementStokController::class, 'kartu'])->name('stok.kartu');
+
+            Route::get('/import', [ProcurementImportController::class, 'index'])->name('import.index');
+            Route::get('/import/template/{jenis}', [ProcurementImportController::class, 'template'])->name('import.template');
+            Route::post('/import/unggah', [ProcurementImportController::class, 'unggah'])->name('import.unggah');
+            Route::get('/import/{token}', [ProcurementImportController::class, 'preview'])->name('import.preview');
+            Route::post('/import/{token}/proses', [ProcurementImportController::class, 'proses'])->name('import.proses');
+            Route::get('/import/{token}/hasil', [ProcurementImportController::class, 'hasil'])->name('import.hasil');
+
+            Route::get('/laporan', [ProcurementLaporanController::class, 'index'])->name('laporan.index');
+            Route::get('/laporan/{kode}', [ProcurementLaporanController::class, 'show'])->name('laporan.show');
+            Route::get('/laporan/{kode}/ekspor/{format}', [ProcurementLaporanController::class, 'export'])->name('laporan.export');
+
+            Route::get('/budget', [ProcurementBudgetController::class, 'index'])->name('budget.index');
+            Route::post('/budget', [ProcurementBudgetController::class, 'store'])->name('budget.store');
+            Route::post('/budget/salin', [ProcurementBudgetController::class, 'salin'])->name('budget.salin');
+            Route::put('/budget/{budget}', [ProcurementBudgetController::class, 'update'])->name('budget.update');
+            Route::delete('/budget/{budget}', [ProcurementBudgetController::class, 'destroy'])->name('budget.destroy');
+
+            Route::get('/pengaturan', [ProcurementPengaturanController::class, 'index'])->name('pengaturan.index');
+            Route::post('/pengaturan/departemen', [ProcurementPengaturanController::class, 'simpanDepartemen'])->name('pengaturan.departemen.store');
+            Route::put('/pengaturan/departemen/{departemen}', [ProcurementPengaturanController::class, 'ubahDepartemen'])->name('pengaturan.departemen.update');
+            Route::delete('/pengaturan/departemen/{departemen}', [ProcurementPengaturanController::class, 'hapusDepartemen'])->name('pengaturan.departemen.destroy');
+            Route::post('/pengaturan/kategori-budget', [ProcurementPengaturanController::class, 'simpanKategori'])->name('pengaturan.kategori.store');
+            Route::put('/pengaturan/kategori-budget/{kategoriBudget}', [ProcurementPengaturanController::class, 'ubahKategori'])->name('pengaturan.kategori.update');
+            Route::delete('/pengaturan/kategori-budget/{kategoriBudget}', [ProcurementPengaturanController::class, 'hapusKategori'])->name('pengaturan.kategori.destroy');
+            Route::post('/pengaturan/aturan-approval', [ProcurementPengaturanController::class, 'simpanAturan'])->name('pengaturan.aturan.store');
+            Route::put('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'ubahAturan'])->name('pengaturan.aturan.update');
+            Route::put('/pengaturan/perusahaan/{perusahaan}', [ProcurementPengaturanController::class, 'ubahKodePo'])->name('pengaturan.perusahaan.update');
+            Route::delete('/pengaturan/aturan-approval/{aturanApproval}', [ProcurementPengaturanController::class, 'hapusAturan'])->name('pengaturan.aturan.destroy');
         });
 
         Route::prefix('persediaan')->group(function () {
@@ -341,7 +480,7 @@ Route::middleware('auth')->group(function () {
         });
 
         Route::prefix('pembelian')->group(function () {
-            Route::get('/pesanan', [PesananPembelianController::class, 'index'])->name('pembelian.pesanan');
+            Route::get('/pesanan', fn () => redirect()->route('procurement.po.index'))->name('pembelian.pesanan');
             Route::get('/pesanan/create', [PesananPembelianController::class, 'create'])->name('pembelian.pesanan.create');
             Route::get('/pesanan/permintaan-options', [PesananPembelianController::class, 'permintaanOptions'])->name('pembelian.pesanan.permintaan-options');
             Route::get('/pesanan/permintaan/{permintaanBarang}', [PesananPembelianController::class, 'permintaanShow'])->name('pembelian.pesanan.permintaan-show');
@@ -353,24 +492,24 @@ Route::middleware('auth')->group(function () {
             Route::delete('/pesanan/{pesananPembelian}', [PesananPembelianController::class, 'destroy'])->name('pembelian.pesanan.destroy');
             Route::post('/pesanan/{pesananPembelian}/close', [PesananPembelianController::class, 'close'])->name('pembelian.pesanan.close');
 
-            Route::get('/penerimaan', [PenerimaanBarangController::class, 'index'])->name('pembelian.penerimaan');
+            Route::get('/penerimaan', fn () => redirect()->route('procurement.gr.index'))->name('pembelian.penerimaan');
             Route::get('/penerimaan/create', [PenerimaanBarangController::class, 'create'])->name('pembelian.penerimaan.create');
             Route::post('/penerimaan', [PenerimaanBarangController::class, 'store'])->name('pembelian.penerimaan.store');
             Route::get('/penerimaan/{penerimaanBarang}', [PenerimaanBarangController::class, 'show'])->name('pembelian.penerimaan.show');
             Route::get('/penerimaan/{penerimaanBarang}/pdf', [PenerimaanBarangController::class, 'pdf'])->name('pembelian.penerimaan.pdf');
 
-            Route::get('/faktur', [FakturPembelianController::class, 'index'])->name('pembelian.faktur');
+            Route::get('/faktur', fn () => redirect()->route('procurement.tagihan.index'))->name('pembelian.faktur');
             Route::get('/faktur/create', [FakturPembelianController::class, 'create'])->name('pembelian.faktur.create');
             Route::post('/faktur', [FakturPembelianController::class, 'store'])->name('pembelian.faktur.store');
             Route::get('/faktur/{fakturPembelian}', [FakturPembelianController::class, 'show'])->name('pembelian.faktur.show');
             Route::get('/faktur/{fakturPembelian}/pdf', [FakturPembelianController::class, 'pdf'])->name('pembelian.faktur.pdf');
 
-            Route::get('/pembayaran', [PembayaranPembelianController::class, 'index'])->name('pembelian.pembayaran');
+            Route::get('/pembayaran', fn () => redirect()->route('procurement.tagihan.index'))->name('pembelian.pembayaran');
             Route::post('/pembayaran', [PembayaranPembelianController::class, 'store'])->name('pembelian.pembayaran.store');
             Route::get('/pembayaran/{pembayaranPembelian}', [PembayaranPembelianController::class, 'show'])->name('pembelian.pembayaran.show');
             Route::get('/pembayaran/{pembayaranPembelian}/pdf', [PembayaranPembelianController::class, 'pdf'])->name('pembelian.pembayaran.pdf');
 
-            Route::get('/retur', [ReturPembelianController::class, 'index'])->name('pembelian.retur');
+            Route::get('/retur', fn () => redirect()->route('procurement.retur.index'))->name('pembelian.retur');
             Route::get('/retur/create', [ReturPembelianController::class, 'create'])->name('pembelian.retur.create');
             Route::post('/retur', [ReturPembelianController::class, 'store'])->name('pembelian.retur.store');
             Route::get('/retur/{returPembelian}', [ReturPembelianController::class, 'show'])->name('pembelian.retur.show');

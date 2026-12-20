@@ -4,6 +4,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use App\Http\Middleware\EnsureRoutePermission;
+use App\Http\Middleware\AuthApiKlien;
 use App\Http\Middleware\EnsureSyncIpAllowed;
 use App\Http\Middleware\RestrictLocalMasterAccess;
 
@@ -19,6 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'permission.route' => EnsureRoutePermission::class,
             'local.master.restrict' => RestrictLocalMasterAccess::class,
             'sync.ip' => EnsureSyncIpAllowed::class,
+            'api.klien' => AuthApiKlien::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {

@@ -92,6 +92,21 @@ class User extends Authenticatable
         return $this->permissions()->contains('kode', $kode);
     }
 
+    /** Role pengaju PR (config procurement.pr_pengaju_roles) atau Super Admin, dan memiliki izin membuat PR. */
+    public function bolehMengajukanPr(): bool
+    {
+        if (!$this->hasPermission('procurement.pr.create')) {
+            return false;
+        }
+        if ($this->isSuperAdmin()) {
+            return true;
+        }
+        $norm = fn ($s) => preg_replace('/[^a-z0-9]/', '', mb_strtolower((string) $s));
+        $diizinkan = array_map($norm, (array) config('procurement.pr_pengaju_roles', []));
+
+        return in_array($norm($this->role?->nama), $diizinkan, true);
+    }
+
     public function isSuperAdmin(): bool
     {
         if ((int) $this->role_id === 1) {

@@ -17,9 +17,20 @@ class PembayaranPembelian extends Model
         'metode_pembayaran_id',
         'tanggal_bayar',
         'nominal',
+        'referensi',
+        'dibatalkan_at',
+        'dibatalkan_oleh',
+        'alasan_batal',
         'dibuat_oleh',
         'catatan',
     ];
+
+    protected $casts = ['tanggal_bayar' => 'date', 'dibatalkan_at' => 'datetime'];
+
+    public function dibatalkan(): bool
+    {
+        return $this->dibatalkan_at !== null;
+    }
 
     public function fakturPembelian()
     {

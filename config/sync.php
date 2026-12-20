@@ -28,6 +28,7 @@ return [
 
     // Shared secret sederhana antar node sync.
     'api_key' => env('SYNC_API_KEY', ''),
+    'api_klien_rate_limit' => (int) env('API_KLIEN_RATE_LIMIT', 120), // permintaan per menit per token /api/v1
     'allowed_ips' => array_values(array_filter(array_map('trim', explode(',', (string) env('SYNC_ALLOWED_IPS', ''))))),
     'rate_limit_per_minute' => (int) env('SYNC_RATE_LIMIT_PER_MINUTE', 60),
 
@@ -56,6 +57,7 @@ return [
         'promosi*',
         'persediaan.*',
         'permintaan-barang.*',
+        'procurement.*',
         'pemasok.*',
         'pembelian.*',
         'metode-pembayaran*',

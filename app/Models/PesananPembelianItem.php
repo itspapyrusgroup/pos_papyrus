@@ -13,9 +13,12 @@ class PesananPembelianItem extends Model
 
     protected $fillable = [
         'pesanan_pembelian_id',
+        'permintaan_barang_item_id',
         'produk_id',
         'qty',
+        'satuan',
         'harga',
+        'diskon',
         'harga_jual',
         'subtotal',
         'catatan',
@@ -24,6 +27,11 @@ class PesananPembelianItem extends Model
     public function pesananPembelian()
     {
         return $this->belongsTo(PesananPembelian::class, 'pesanan_pembelian_id');
+    }
+
+    public function itemPr()
+    {
+        return $this->belongsTo(PermintaanBarangItem::class, 'permintaan_barang_item_id');
     }
 
     public function produk()
