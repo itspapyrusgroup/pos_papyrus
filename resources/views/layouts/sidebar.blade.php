@@ -90,7 +90,7 @@
     ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
     ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
     ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
-    ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
+    ...($menuLama ? [['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok']] : []),
   ]);
 
   $showKonfigurasi = $canAnyRoute([
@@ -130,7 +130,7 @@
     ...($menuLama ? [['pembelian.pembayaran.read', 'pembelian.pembayaran']] : []),
     ...($menuLama ? [['pembelian.retur.read', 'pembelian.retur']] : []),
     ...($menuLama ? [['pemasok.read', 'pemasok.index']] : []),
-    ['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'],
+    ...($menuLama ? [['pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok']] : []),
   ]);
 
   $showLaporanItems = $canAny([
@@ -505,7 +505,7 @@
                   <a href="{{ route('pemasok.index') }}"><i class="bi bi-circle"></i>&nbsp;Pemasok</a>
                 </li>
               @endif
-              @if($canRoute('pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok'))
+              @if($canRoute('pembelian.kategori_pemasok.view', 'pembelian.kategori-pemasok') && $menuLama)
                 <li class="{{ request()->is('pembelian/kategori-pemasok') ? 'mm-active' : '' }}">
                   <a href="{{ route('pembelian.kategori-pemasok') }}"><i class="bi bi-circle"></i>&nbsp;Kategori Pemasok</a>
                 </li>

@@ -71,6 +71,9 @@ class TagihanService
             if (in_array($po->status, [PesananPembelian::DRAFT, PesananPembelian::DIBATALKAN], true)) {
                 throw $this->galat('Faktur hanya bisa dibuat untuk PO yang sudah diterbitkan.');
             }
+            if (!$po->penerimaan()->where('status', 'POSTED')->exists()) {
+                throw $this->galat('Faktur hanya bisa dibuat setelah ada barang yang diterima (GR diposting).');
+            }
 
             $nomorSupplier = trim((string) ($header['nomor_faktur_supplier'] ?? '')) ?: null;
             if ($nomorSupplier && FakturPembelian::query()->where('pemasok_id', $po->pemasok_id)->whereNull('dibatalkan_at')
