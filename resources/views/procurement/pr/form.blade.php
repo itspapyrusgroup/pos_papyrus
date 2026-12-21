@@ -88,6 +88,37 @@
 
     <div class="pp-card">
       <h2>Daftar Barang Diminta</h2>
+
+      {{-- Panel: Tambah dari Supplier --}}
+      <div class="pp-card" style="background:#f8f9fa;border:1px dashed #adb5bd;margin-bottom:1rem">
+        <div class="d-flex align-items-center gap-2 mb-2">
+          <i class="bi bi-shop"></i>
+          <strong>Tambah dari Supplier</strong>
+          <span class="pp-muted small">— pilih supplier lalu centang barang yang ingin di-PR</span>
+        </div>
+        <div class="row g-2 align-items-end">
+          <div class="col-12 col-md-5">
+            <label class="form-label mb-1 small">Supplier</label>
+            <select id="supplierPilih" class="form-select form-select-sm">
+              <option value="">— Pilih supplier —</option>
+              @foreach($pemasokList as $p)
+                <option value="{{ $p->id }}">{{ $p->nama }}</option>
+              @endforeach
+            </select>
+          </div>
+          <div class="col-12 col-md-7">
+            <div id="supplierBarangWrap" style="display:none">
+              <div id="supplierBarangList" class="border rounded bg-white p-2" style="max-height:220px;overflow-y:auto"></div>
+              <button type="button" class="pp-btn pp-ghost mt-2" id="tambahDariSupplier" style="width:100%">
+                <i class="bi bi-plus-lg"></i> Tambahkan barang yang dicentang
+              </button>
+            </div>
+            <div id="supplierBarangKosong" class="pp-muted small" style="display:none">Belum ada riwayat pembelian dari supplier ini.</div>
+            <div id="supplierBarangLoading" class="pp-muted small" style="display:none">Memuat…</div>
+          </div>
+        </div>
+      </div>
+
       <div id="itemList">
         @if(old('produk_id'))
           @foreach(old('produk_id') as $i => $pid)
@@ -138,6 +169,6 @@
 @endsection
 
 @push('scripts')
-  <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=3"></script>
+  <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), produkDariSupplierUrl: @json(route('procurement.pr.produk-dari-supplier')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=4"></script>
 @endpush

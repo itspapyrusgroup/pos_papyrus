@@ -15,6 +15,36 @@ class DistribusiController extends Controller
     {
     }
 
+    /**
+     * Inbox user: distribusi yang dikirim ke cabang/PR milik user dan menunggu konfirmasi.
+     */
+    public function terimaBarang(Request $request)
+    {
+        $user = $request->user();
+        $cabangIds = $this->accessibleCabangIds();
+
+        $base = Distribusi::query()->with(['permintaanBarang', 'gudang', 'tujuan', 'items.produk.satuan']);
+
+        // Distribusi yang relevan untuk user: PR milik sendiri ATAU cabang tujuan yang bisa diakses.
+        $scope = fn ($q) => $q->where(function ($w) use ($user, $cabangIds) {
+            $w->whereHas('permintaanBarang', fn ($p) => $p->where('dibuat_oleh', $user->id));
+            if (!empty($cabangIds)) {
+                $w->orWhereIn('cabang_tujuan_id', $cabangIds);
+            }
+        });
+
+        $menunggu = (clone $base)->where('status', Distribusi::DIKIRIM)
+            ->tap($scope)->orderBy('dikirim_at')->get();
+
+        $sudahDiterima = (clone $base)->where('status', Distribusi::DITERIMA)
+            ->tap($scope)->orderByDesc('dikonfirmasi_at')->limit(10)->get();
+
+        return view('procurement.distribusi.terima', [
+            'menunggu'     => $menunggu,
+            'sudahDiterima' => $sudahDiterima,
+        ]);
+    }
+
     public function index(Request $request)
     {
         $user = $request->user();

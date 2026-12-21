@@ -261,6 +261,42 @@ class PurchaseRequestController extends Controller
         return Storage::disk('local')->download($lampiran->path, $lampiran->nama_asli);
     }
 
+    /** Daftar produk yang pernah dibeli dari supplier tertentu (dari riwayat PO). */
+    public function produkDariSupplier(Request $request): JsonResponse
+    {
+        $pemasokId = (int) $request->query('pemasok_id');
+        $kelompok  = strtoupper((string) $request->query('kelompok', 'INVENTORY'));
+        if (!$pemasokId) {
+            return response()->json(['results' => []]);
+        }
+
+        // Ambil produk dari riwayat harga supplier, unik per produk, harga terakhir.
+        $riwayat = DB::table('harga_supplier_history as h')
+            ->join('produk as p', 'p.id', '=', 'h.produk_id')
+            ->leftJoin('satuan as s', 's.id', '=', 'p.satuan_id')
+            ->where('h.pemasok_id', $pemasokId)
+            ->where('p.status', true)
+            ->when(
+                array_key_exists($kelompok, \App\Models\PermintaanBarang::JENIS_BARANG),
+                fn ($q) => $q->where('p.kelompok', $kelompok)
+            )
+            ->orderByDesc('h.tanggal')->orderByDesc('h.id')
+            ->get(['h.produk_id', 'p.kode', 'p.nama', 's.nama as satuan', 'h.harga', 'h.tanggal'])
+            ->unique('produk_id')
+            ->values();
+
+        return response()->json([
+            'results' => $riwayat->map(fn ($r) => [
+                'id'     => $r->produk_id,
+                'kode'   => $r->kode,
+                'nama'   => $r->nama,
+                'satuan' => $r->satuan,
+                'harga'  => (float) $r->harga,
+                'tanggal'=> $r->tanggal,
+            ])->values(),
+        ]);
+    }
+
     /** Pencarian barang untuk dropdown (kode, nama, satuan, harga beli terakhir). */
     public function produkCari(Request $request): JsonResponse
     {
