@@ -68,6 +68,17 @@
 
   @if($po->penerimaan->isNotEmpty())
     <div class="pp-card"><h2>Penerimaan Barang (GR)</h2>
+      @php
+        $totalQtyPo  = $po->items->sum('qty');
+        $totalQtyGr  = $po->penerimaan->where('dibatalkan_at', null)->flatMap->items->sum('qty_diterima');
+        $pctGr       = $totalQtyPo > 0 ? min(round($totalQtyGr / $totalQtyPo * 100), 100) : 0;
+        $warnaGr     = $pctGr >= 100 ? '#059669' : ($pctGr > 0 ? '#0891b2' : '#94a3b8');
+      @endphp
+      <div class="d-flex justify-content-between align-items-center mb-1">
+        <span class="pp-muted">Total diterima</span>
+        <span><b>{{ $n($totalQtyGr) }}</b> / {{ $n($totalQtyPo) }} unit <b style="color:{{ $warnaGr }}">{{ $pctGr }}%</b></span>
+      </div>
+      <div class="pp-progress mb-3"><span style="width:{{ $pctGr }}%;background:{{ $warnaGr }}"></span></div>
       @foreach($po->penerimaan->sortByDesc('id') as $g)
         <a class="pp-list-item" href="{{ route('procurement.gr.show', $g->id) }}"><div class="pp-row"><span class="pp-no">{{ $g->nomor_penerimaan }}</span>
           <span class="pp-status {{ $g->dibatalkan() ? 'pp-status-gagal' : 'pp-status-sukses' }}">{{ $g->dibatalkan() ? 'Dibatalkan' : 'Diposting' }}</span></div>

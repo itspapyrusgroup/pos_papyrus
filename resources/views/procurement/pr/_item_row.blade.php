@@ -23,7 +23,8 @@
         <option value="{{ $item->produk_id }}" selected>{{ $item->produk->kode }} - {{ $item->produk->nama }}</option>
       @endif
     </select>
-    <div class="pp-muted mt-1">Satuan: <span class="js-satuan-text">{{ $item && !$baru ? ($item->satuan ?? '-') : '-' }}</span></div>
+    <div class="pp-muted mt-1">Satuan: <span class="js-satuan-text">{{ $item && !$baru ? ($item->satuan ?? '-') : '-' }}</span>
+    <span class="js-harga-hint" style="display:none"> &mdash; harga terakhir: <b class="js-harga-hint-val"></b></span></div>
   </div>
 
   <div class="js-blok-baru row g-2 mb-2" style="display:none">

@@ -4,14 +4,12 @@ namespace App\Console\Commands;
 
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
-use Illuminate\Support\Str;
 
 class ImportPoCsvCommand extends Command
 {
     protected $signature = 'procurement:import-po-csv {file : Path absolut ke file CSV}';
     protected $description = 'Import data PO dari CSV ke tabel pemasok, produk, dan harga_supplier_history';
 
-    // Supplier yang dikenal sebagai marketplace/toko online
     private array $marketplace = ['SHOPEE', 'SHOPPE', 'SHOOPE', 'TOKOPEDIA', 'ONLINE', 'LAZADA'];
 
     public function handle(): int
@@ -68,17 +66,18 @@ class ImportPoCsvCommand extends Command
 
         $this->info("Supplier unik: {$namaList->count()}");
 
-        // Ambil kode terakhir untuk auto-increment
-        $lastKode = DB::table('pemasok')
+        // Ambil max nomor dari kode existing (handle SUP0001 dan SUP-0001)
+        $existingNums = DB::table('pemasok')
             ->where('kode', 'like', 'SUP%')
-            ->orderByRaw("CAST(SUBSTRING(kode, 4) AS UNSIGNED) DESC")
-            ->value('kode');
+            ->pluck('kode')
+            ->map(fn($k) => (int) preg_replace('/\D/', '', substr($k, 3)))
+            ->filter()
+            ->toArray();
 
-        $counter = $lastKode ? ((int) substr($lastKode, 3)) + 1 : 1;
+        $counter = $existingNums ? max($existingNums) + 1 : 1;
 
-        $map = []; // nama_upper => pemasok_id
-
-        // Preload existing
+        // Preload existing nama → id
+        $map = [];
         DB::table('pemasok')->get(['id', 'nama'])->each(function ($p) use (&$map) {
             $map[strtoupper(trim($p->nama))] = $p->id;
         });
@@ -91,7 +90,7 @@ class ImportPoCsvCommand extends Command
             $bar->advance();
 
             if (isset($map[$nama])) {
-                continue; // sudah ada
+                continue;
             }
 
             $tipe = in_array($nama, $this->marketplace) ? 'MARKETPLACE' : 'SUPPLIER';
@@ -122,77 +121,64 @@ class ImportPoCsvCommand extends Command
 
     private function upsertProduk(array $rows): array
     {
-        // Key: "NAMA_BARANG|SATUAN" → produk_id
+        // Unique by nama saja (produk di production tidak punya kolom satuan)
         $itemList = collect($rows)
             ->map(fn($r) => [
-                'nama'   => trim(strtoupper($r['nama_barang'] ?? '')),
-                'satuan' => trim(strtoupper($r['satuan'] ?? '')),
+                'nama'    => trim(strtoupper($r['nama_barang'] ?? '')),
+                'satuan'  => trim(strtoupper($r['satuan'] ?? '')),
+                'kategori' => trim(strtoupper($r['kategori'] ?? '')),
             ])
             ->filter(fn($i) => $i['nama'] !== '')
-            ->unique(fn($i) => $i['nama'] . '|' . $i['satuan'])
+            ->unique('nama')
             ->values();
 
         $this->info("Produk unik: {$itemList->count()}");
 
-        // Preload existing by nama (case-insensitive match)
+        // Preload existing nama → id
         $map = [];
-        DB::table('produk')->get(['id', 'nama', 'satuan'])->each(function ($p) use (&$map) {
-            $key = strtoupper(trim($p->nama)) . '|' . strtoupper(trim($p->satuan ?? ''));
-            $map[$key] = $p->id;
-            // juga map tanpa satuan sebagai fallback
-            $map[strtoupper(trim($p->nama)) . '|'] = $p->id;
+        DB::table('produk')->get(['id', 'nama'])->each(function ($p) use (&$map) {
+            $map[strtoupper(trim($p->nama))] = $p->id;
         });
 
-        // Kode terakhir
-        $lastKode = DB::table('produk')
+        // Max nomor kode PRD
+        $existingNums = DB::table('produk')
             ->where('kode', 'like', 'PRD%')
-            ->orderByRaw("CAST(SUBSTRING(kode, 4) AS UNSIGNED) DESC")
-            ->value('kode');
-
-        $counter = $lastKode ? ((int) substr($lastKode, 3)) + 1 : 1;
-
-        // Ambil kategori_produk_id untuk SUPPLIES dan BAHAN BAKU
-        $kategoriMap = DB::table('kategori_produk')
-            ->whereIn('nama', ['SUPPLIES', 'BAHAN BAKU', 'Supplies', 'Bahan Baku'])
-            ->get(['id', 'nama'])
-            ->mapWithKeys(fn($k) => [strtoupper($k->nama) => $k->id])
+            ->pluck('kode')
+            ->map(fn($k) => (int) preg_replace('/\D/', '', substr($k, 3)))
+            ->filter()
             ->toArray();
+
+        $counter = $existingNums ? max($existingNums) + 1 : 1;
 
         $bar = $this->output->createProgressBar($itemList->count());
         $bar->setFormat(' %current%/%max% [%bar%] %percent:3s%% -- %message%');
 
         foreach ($itemList as $item) {
-            $key = $item['nama'] . '|' . $item['satuan'];
             $bar->setMessage($item['nama']);
             $bar->advance();
 
-            if (isset($map[$key])) {
+            if (isset($map[$item['nama']])) {
                 continue;
             }
 
-            // Cari kategori dari CSV (ambil dari baris pertama yang cocok)
-            $csvRow = collect($rows)->first(
-                fn($r) => strtoupper(trim($r['nama_barang'] ?? '')) === $item['nama']
-            );
-            $kategoriNama = strtoupper(trim($csvRow['kategori'] ?? ''));
-            $kategoriId   = $kategoriMap[$kategoriNama] ?? null;
-
             $kode = 'PRD' . str_pad($counter++, 5, '0', STR_PAD_LEFT);
 
+            $kelompok = $item['kategori'] === 'SUPPLIES' ? 'SUPPLIES' : 'INVENTORY';
+
             $id = DB::table('produk')->insertGetId([
-                'kode'               => $kode,
-                'nama'               => $item['nama'],
-                'tipe'               => 'BARANG',
-                'kategori_produk_id' => $kategoriId,
-                'track_stok'         => false,
-                'harga_default'      => 0,
-                'satuan'             => $item['satuan'] ?: null,
-                'status'             => true,
-                'created_at'         => now(),
-                'updated_at'         => now(),
+                'kode'           => $kode,
+                'nama'           => $item['nama'],
+                'kelompok'       => $kelompok,
+                'satuan_id'      => null,
+                'track_stok'     => false,
+                'wajib_lampiran' => false,
+                'harga_default'  => 0,
+                'status'         => true,
+                'created_at'     => now(),
+                'updated_at'     => now(),
             ]);
 
-            $map[$key] = $id;
+            $map[$item['nama']] = $id;
         }
 
         $bar->finish();
@@ -221,9 +207,7 @@ class ImportPoCsvCommand extends Command
             $satuan  = strtoupper(trim($row['satuan'] ?? ''));
 
             $pemasokId = $pemasokMap[$namaSup] ?? null;
-            $produkId  = $produkMap[$namaPrd . '|' . $satuan]
-                      ?? $produkMap[$namaPrd . '|']
-                      ?? null;
+            $produkId  = $produkMap[$namaPrd] ?? null;
 
             if (! $pemasokId || ! $produkId) {
                 $skipped++;
@@ -237,8 +221,9 @@ class ImportPoCsvCommand extends Command
                 continue;
             }
 
-            // Cek duplikat: pemasok + produk + tanggal + nomor_po
             $noPo = $row['no_po'] ?: null;
+
+            // Cek duplikat
             $exists = DB::table('harga_supplier_history')
                 ->where('pemasok_id', $pemasokId)
                 ->where('produk_id', $produkId)
@@ -253,18 +238,18 @@ class ImportPoCsvCommand extends Command
             }
 
             DB::table('harga_supplier_history')->insert([
-                'pemasok_id'          => $pemasokId,
-                'produk_id'           => $produkId,
-                'perusahaan_id'       => null,
+                'pemasok_id'           => $pemasokId,
+                'produk_id'            => $produkId,
+                'perusahaan_id'        => null,
                 'pesanan_pembelian_id' => null,
-                'tanggal'             => $tgl,
-                'qty'                 => (float) ($row['qty'] ?? 0),
-                'satuan'              => $satuan ?: null,
-                'harga'               => $harga,
-                'nomor_po'            => $noPo,
-                'sumber'              => 'IMPORT',
-                'created_at'          => now(),
-                'updated_at'          => now(),
+                'tanggal'              => $tgl,
+                'qty'                  => (float) ($row['qty'] ?? 0),
+                'satuan'               => $satuan ?: null,
+                'harga'                => $harga,
+                'nomor_po'             => $noPo,
+                'sumber'               => 'IMPORT',
+                'created_at'           => now(),
+                'updated_at'           => now(),
             ]);
 
             $inserted++;

@@ -43,12 +43,33 @@
   <div class="pp-card">
     <h2>Item yang pernah dibeli &amp; riwayat harga</h2>
     @forelse($itemDibeli as $produkId => $baris)
+      @php
+        $hargaList  = $baris->pluck('harga')->map(fn($h) => (float)$h);
+        $hargaTerakhir = $hargaList->first();
+        $hargaAwal     = $hargaList->last();
+        $naik          = $hargaList->count() > 1 && $hargaTerakhir > $hargaAwal;
+        $turun         = $hargaList->count() > 1 && $hargaTerakhir < $hargaAwal;
+      @endphp
       <div class="pp-item">
-        <b>{{ $baris->first()->produk?->nama }}</b> <span class="pp-muted">{{ $baris->first()->produk?->kode }}</span>
-        <div class="pp-muted mt-1">
-          @foreach($baris->take(5) as $h)
-            <span class="me-3 text-nowrap">{{ $h->tanggal->format('d/m/Y') }}: <b>{{ $rp($h->harga) }}</b>@if($h->nomor_po) <span>({{ $h->nomor_po }})</span>@endif</span>
+        <div class="d-flex justify-content-between align-items-start gap-2">
+          <div>
+            <b>{{ $baris->first()->produk?->nama }}</b>
+            <span class="pp-muted ms-1">{{ $baris->first()->produk?->kode }}</span>
+          </div>
+          <div class="text-end text-nowrap">
+            <b>{{ $rp($hargaTerakhir) }}</b>
+            @if($naik)<span class="small" style="color:#dc2626"><i class="bi bi-arrow-up-short"></i>naik</span>
+            @elseif($turun)<span class="small" style="color:#059669"><i class="bi bi-arrow-down-short"></i>turun</span>@endif
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-1">
+          @foreach($baris->take(6) as $h)
+            <span class="pp-tag" title="{{ $h->nomor_po ?? $h->sumber }}">
+              {{ $h->tanggal->format('d/m/y') }}: {{ $rp($h->harga) }}
+              @if($h->sumber === 'IMPORT')<span class="pp-muted">(hist.)</span>@endif
+            </span>
           @endforeach
+          @if($baris->count() > 6)<span class="pp-muted small">+{{ $baris->count() - 6 }} lainnya</span>@endif
         </div>
       </div>
     @empty

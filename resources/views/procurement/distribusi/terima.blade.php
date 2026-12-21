@@ -24,36 +24,33 @@
         <a href="{{ route('procurement.distribusi.show', $d->id) }}" class="pp-btn pp-ghost">Detail</a>
       </div>
 
-      <div class="mb-3">
-        @foreach($d->items as $i)
-          <div class="d-flex justify-content-between align-items-center py-1 border-bottom">
-            <span>{{ $i->produk?->nama ?? '-' }}</span>
-            <span class="fw-bold">{{ $n($i->qty_kirim) }} {{ $i->produk?->satuan?->nama }}</span>
-          </div>
-        @endforeach
-      </div>
-
       @if($d->catatan)
-        <div class="pp-muted mb-3"><i class="bi bi-chat-left-text"></i> {{ $d->catatan }}</div>
+        <div class="pp-muted mb-2"><i class="bi bi-chat-left-text"></i> {{ $d->catatan }}</div>
       @endif
 
       <form method="POST" action="{{ route('procurement.distribusi.konfirmasi', $d->id) }}"
-            data-konfirmasi="Konfirmasi semua barang sudah diterima?">
+            data-konfirmasi="Konfirmasi penerimaan barang ini?">
         @csrf
-        @foreach($d->items as $i)
-          <input type="hidden" name="item[{{ $i->id }}][qty_diterima]" value="{{ $n($i->qty_kirim) }}">
-        @endforeach
-        <input type="hidden" name="catatan" value="">
-
-        <div class="d-flex gap-2 flex-wrap">
-          <button type="submit" class="pp-btn pp-ok flex-grow-1">
-            <i class="bi bi-check2-circle"></i> Konfirmasi Semua Diterima
-          </button>
-          <a href="{{ route('procurement.distribusi.show', $d->id) }}" class="pp-btn pp-ghost">
-            <i class="bi bi-pencil"></i> Isi Manual
-          </a>
+        <div class="mb-3">
+          @foreach($d->items as $i)
+            <div class="d-flex align-items-center gap-2 py-2 border-bottom">
+              <span class="flex-grow-1">{{ $i->produk?->nama ?? '-' }}</span>
+              <div style="width:110px">
+                <input type="number" name="item[{{ $i->id }}][qty_diterima]" class="form-control form-control-sm text-end"
+                       step="any" min="0" max="{{ $n($i->qty_kirim) }}"
+                       value="{{ $n($i->qty_kirim) }}" placeholder="Qty">
+              </div>
+              <span class="pp-muted small text-nowrap">/ {{ $n($i->qty_kirim) }} {{ $i->produk?->satuan?->nama }}</span>
+            </div>
+          @endforeach
         </div>
-        <div class="pp-muted small mt-1">Klik "Isi Manual" jika ada barang yang kurang atau rusak.</div>
+        <div class="mb-3">
+          <input type="text" name="catatan" class="form-control form-control-sm"
+                 placeholder="Catatan (opsional, isi jika ada barang kurang/rusak)" maxlength="500">
+        </div>
+        <button type="submit" class="pp-btn pp-ok w-100">
+          <i class="bi bi-check2-circle"></i> Konfirmasi Diterima
+        </button>
       </form>
     </div>
   @empty
