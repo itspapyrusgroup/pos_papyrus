@@ -43,6 +43,16 @@
 
   <form method="POST" id="formAksi" action="{{ route('procurement.pr.setujui', $pr->id) }}">
     @csrf
+
+    {{-- Sticky bar approver di atas (hanya muncul jika ada tugas) --}}
+    @if($tugas)
+      <div class="pp-sticky-actions" style="top:56px;z-index:100;background:var(--pp-surface);border-bottom:1px solid var(--pp-line);padding:.75rem 1rem;margin-bottom:.5rem">
+        <span class="fw-semibold me-auto">Keputusan Anda — Level {{ $tugas->level }}</span>
+        <button type="submit" class="pp-btn pp-danger" formaction="{{ route('procurement.pr.tolak', $pr->id) }}">Tolak</button>
+        <button type="submit" class="pp-btn pp-warn" formaction="{{ route('procurement.pr.revisi', $pr->id) }}">Minta Revisi</button>
+        <button type="submit" class="pp-btn pp-ok">Setujui</button>
+      </div>
+    @endif
     <div class="pp-card">
       <h2>Daftar Barang</h2>
       @foreach($pr->items as $item)
@@ -95,11 +105,6 @@
         <label class="form-label" for="komentar">Komentar <span class="pp-muted">(wajib untuk Tolak / Minta Revisi)</span></label>
         <textarea name="komentar" id="komentar" rows="2" class="form-control" maxlength="1000">{{ old('komentar') }}</textarea>
       </div>
-      <div class="pp-sticky-actions">
-        <button type="submit" class="pp-btn pp-danger" formaction="{{ route('procurement.pr.tolak', $pr->id) }}">Tolak</button>
-        <button type="submit" class="pp-btn pp-warn" formaction="{{ route('procurement.pr.revisi', $pr->id) }}">Minta Revisi</button>
-        <button type="submit" class="pp-btn pp-ok">Setujui</button>
-      </div>
     @endif
   </form>
 
@@ -140,7 +145,7 @@
       @foreach($audit as $log)
         <li class="ok">
           <b>{{ $labelAksi[$log->aksi] ?? $log->aksi }}</b>
-          <span class="pp-muted">· {{ $log->user?->name ?? 'Sistem' }}@if($log->role_nama) ({{ $log->role_nama }})@endif · {{ $log->created_at?->format('d/m/Y H:i') }}</span>
+          <span class="pp-muted">· {{ $log->user?->name ?? 'Sistem' }}@if($log->role_nama) ({{ $log->role_nama }})@endif · <time data-ts="{{ $log->created_at?->toIso8601String() }}">{{ $log->created_at?->format('d/m/Y H:i') }}</time></span>
           @if($log->komentar)<div>“{{ $log->komentar }}”</div>@endif
         </li>
       @endforeach

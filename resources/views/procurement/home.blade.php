@@ -130,17 +130,6 @@
     @endif
 
     <div class="pp-card">
-      <h2>PR saya perlu revisi <span class="pp-status pp-status-revisi">{{ $perluRevisi->count() }}</span></h2>
-      @forelse($perluRevisi as $pr)
-        <a class="pp-list-item" href="{{ route('procurement.pr.show', $pr->id) }}">
-          <div class="pp-row"><span class="pp-no">{{ $pr->nomor_permintaan }}</span><span class="pp-status pp-status-revisi">Revisi</span></div>
-        </a>
-      @empty
-        <div class="pp-empty"><i class="bi bi-emoji-smile"></i>Tidak ada revisi.</div>
-      @endforelse
-    </div>
-
-    <div class="pp-card">
       <h2>Menunggu persetujuan</h2>
       @forelse($menunggu as $pr)
         <a class="pp-list-item" href="{{ route('procurement.pr.show', $pr->id) }}">

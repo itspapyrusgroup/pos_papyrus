@@ -24,9 +24,20 @@
       $row.find('.js-satuan').val(d.satuan || '');
       var $h = $row.find('.js-harga');
       if (!parseFloat($h.val())) { $h.val(d.harga || 0); }
+      // Tampilkan hint harga terakhir
+      if (d.harga && parseFloat(d.harga) > 0) {
+        $row.find('.js-harga-hint-val').text('Rp ' + Math.round(d.harga).toLocaleString('id-ID'));
+        $row.find('.js-harga-hint').show();
+      } else {
+        $row.find('.js-harga-hint').hide();
+      }
       recalc();
     });
-    $sel.on('select2:clear', function () { $row.find('.js-satuan-text').text('-'); $row.find('.js-satuan').val(''); });
+    $sel.on('select2:clear', function () {
+      $row.find('.js-satuan-text').text('-');
+      $row.find('.js-satuan').val('');
+      $row.find('.js-harga-hint').hide();
+    });
     $row.find('.js-baru').on('change', function () { modeBaru($row); });
     modeBaru($row);
   }
@@ -215,6 +226,16 @@
     $('#supplierPilih').val('').trigger('change');
   });
   // ─────────────────────────────────────────────────────────────────────────
+
+  // Rotate chevron saat panel supplier expand/collapse
+  document.getElementById('panelSupplier') && document.getElementById('panelSupplier').addEventListener('show.bs.collapse', function () {
+    var btn = document.querySelector('[data-bs-target="#panelSupplier"] .bi-chevron-down');
+    if (btn) btn.style.transform = 'rotate(180deg)';
+  });
+  document.getElementById('panelSupplier') && document.getElementById('panelSupplier').addEventListener('hide.bs.collapse', function () {
+    var btn = document.querySelector('[data-bs-target="#panelSupplier"] .bi-chevron-down');
+    if (btn) btn.style.transform = '';
+  });
 
   $list.children('.pp-item').each(function () { initRow($(this)); });
   if ($list.children('.pp-item').length === 0) { tambahBaris(); }

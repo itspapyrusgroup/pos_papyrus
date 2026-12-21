@@ -74,5 +74,5 @@
     <div class="pp-card pp-empty"><i class="bi bi-inbox"></i>Belum ada PR yang cocok.</div>
   @endforelse
 
-  {{ $daftar->links() }}
+  {{ $daftar->appends(request()->query())->links() }}
 @endsection

@@ -91,12 +91,15 @@
 
       {{-- Panel: Tambah dari Supplier --}}
       <div class="pp-card" style="background:#f8f9fa;border:1px dashed #adb5bd;margin-bottom:1rem">
-        <div class="d-flex align-items-center gap-2 mb-2">
+        <button type="button" class="d-flex align-items-center gap-2 w-100 bg-transparent border-0 p-0 text-start"
+                data-bs-toggle="collapse" data-bs-target="#panelSupplier" aria-expanded="false">
           <i class="bi bi-shop"></i>
           <strong>Tambah dari Supplier</strong>
-          <span class="pp-muted small">— pilih supplier lalu centang barang yang ingin di-PR</span>
-        </div>
-        <div class="row g-2 align-items-end">
+          <span class="pp-muted small ms-1">— klik untuk pilih supplier &amp; centang barang</span>
+          <i class="bi bi-chevron-down ms-auto" style="transition:.2s"></i>
+        </button>
+        <div class="collapse" id="panelSupplier">
+          <div class="row g-2 align-items-end mt-2">
           <div class="col-12 col-md-5">
             <label class="form-label mb-1 small">Supplier</label>
             <select id="supplierPilih" class="form-select form-select-sm">
@@ -116,7 +119,7 @@
             <div id="supplierBarangKosong" class="pp-muted small" style="display:none">Belum ada riwayat pembelian dari supplier ini.</div>
             <div id="supplierBarangLoading" class="pp-muted small" style="display:none">Memuat…</div>
           </div>
-        </div>
+        </div>{{-- /.collapse --}}
       </div>
 
       <div id="itemList">
@@ -170,5 +173,5 @@
 
 @push('scripts')
   <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), produkDariSupplierUrl: @json(route('procurement.pr.produk-dari-supplier')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=4"></script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=5"></script>
 @endpush

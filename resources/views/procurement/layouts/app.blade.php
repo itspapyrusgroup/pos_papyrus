@@ -150,6 +150,7 @@
       @if($user->hasPermission('procurement.distribusi.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>@endif
       @if($user->hasPermission('procurement.stok.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a><a class="pp-btn pp-ghost" href="{{ route('procurement.stok.supplies') }}"><i class="bi bi-basket"></i> Stok Supplies</a>@endif
       @if($user->hasPermission('procurement.vendor.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>@endif
+      @if($user->hasPermission('procurement.laporan.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.laporan.index') }}"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</a>@endif
       @if($bolehPengaturan)<a class="pp-btn pp-ghost" href="{{ route('procurement.pengaturan.index') }}"><i class="bi bi-gear"></i> Pengaturan</a>@endif
       <a class="pp-btn pp-ghost" href="{{ route('home') }}"><i class="bi bi-box-arrow-left"></i> Kembali ke POS</a>
     </div>
@@ -173,6 +174,21 @@
       if (e.defaultPrevented) { return; }
       e.target.querySelectorAll('button[type=submit]').forEach(function (b) { setTimeout(function () { b.disabled = true; }, 0); });
     });
+    // Timestamp relatif: ubah elemen <time data-ts="..."> menjadi "3 jam lalu"
+    (function () {
+      function relatif(ts) {
+        var detik = Math.floor((Date.now() - new Date(ts)) / 1000);
+        if (detik < 60)   return 'baru saja';
+        if (detik < 3600) return Math.floor(detik / 60) + ' menit lalu';
+        if (detik < 86400) return Math.floor(detik / 3600) + ' jam lalu';
+        if (detik < 172800) return 'kemarin';
+        return Math.floor(detik / 86400) + ' hari lalu';
+      }
+      document.querySelectorAll('time[data-ts]').forEach(function (el) {
+        el.title = el.textContent.trim();
+        el.textContent = relatif(el.dataset.ts);
+      });
+    })();
   </script>
   @stack('scripts')
 </body>
