@@ -325,6 +325,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/pr/baru', [PurchaseRequestController::class, 'create'])->name('pr.create');
             Route::post('/pr', [PurchaseRequestController::class, 'store'])->name('pr.store');
             Route::get('/pr/produk-cari', [PurchaseRequestController::class, 'produkCari'])->name('pr.produk-cari');
+            Route::get('/pr/produk-dari-supplier', [PurchaseRequestController::class, 'produkDariSupplier'])->name('pr.produk-dari-supplier');
             Route::get('/pr/jalur', [PurchaseRequestController::class, 'jalur'])->name('pr.jalur');
             Route::get('/pr/{permintaanBarang}', [PurchaseRequestController::class, 'show'])->name('pr.show');
             Route::get('/pr/{permintaanBarang}/ubah', [PurchaseRequestController::class, 'edit'])->name('pr.edit');
@@ -389,6 +390,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/gr/{penerimaanBarang}/foto/{jenis}', [GoodsReceiptController::class, 'foto'])->whereIn('jenis', ['surat-jalan', 'barang'])->name('gr.foto');
 
             Route::get('/distribusi', [DistribusiController::class, 'index'])->name('distribusi.index');
+            Route::get('/distribusi/terima-barang', [DistribusiController::class, 'terimaBarang'])->name('distribusi.terima');
             Route::get('/distribusi/pr/{permintaanBarang}/baru', [DistribusiController::class, 'create'])->name('distribusi.create');
             Route::post('/distribusi/pr/{permintaanBarang}', [DistribusiController::class, 'store'])->name('distribusi.store');
             Route::get('/distribusi/{distribusi}', [DistribusiController::class, 'show'])->name('distribusi.show');

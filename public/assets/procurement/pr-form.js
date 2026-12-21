@@ -128,6 +128,94 @@
     if (p) { $('#perusahaan_id').val(String(p)).trigger('change'); }
   });
 
+  // ── Tambah dari Supplier ──────────────────────────────────────────────────
+  var supplierXhr = null;
+
+  function renderBarangSupplier(results) {
+    var $wrap = $('#supplierBarangWrap');
+    var $list = $('#supplierBarangList');
+    var $kosong = $('#supplierBarangKosong');
+    $('#supplierBarangLoading').hide();
+
+    if (!results || results.length === 0) {
+      $wrap.hide(); $kosong.show(); return;
+    }
+    $kosong.hide();
+    $list.empty();
+    $.each(results, function (i, r) {
+      var tgl = r.tanggal ? ' <span class="pp-muted" style="font-size:.8em">(' + r.tanggal + ')</span>' : '';
+      var harga = r.harga ? ' &mdash; Rp ' + Math.round(r.harga).toLocaleString('id-ID') : '';
+      $list.append(
+        '<div class="form-check py-1 border-bottom">' +
+          '<input class="form-check-input js-supplier-item" type="checkbox" id="si' + r.id + '" ' +
+            'data-id="' + r.id + '" data-nama="' + $('<div>').text(r.kode + ' - ' + r.nama).html() + '" ' +
+            'data-satuan="' + (r.satuan || '') + '" data-harga="' + (r.harga || 0) + '">' +
+          '<label class="form-check-label" for="si' + r.id + '">' +
+            '<b>' + $('<div>').text(r.kode).html() + '</b> ' + $('<div>').text(r.nama).html() +
+            ' <span class="pp-muted small">' + (r.satuan || '') + '</span>' +
+            harga + tgl +
+          '</label>' +
+        '</div>'
+      );
+    });
+    $wrap.show();
+  }
+
+  $('#supplierPilih').on('change', function () {
+    var id = $(this).val();
+    var $wrap = $('#supplierBarangWrap');
+    var $kosong = $('#supplierBarangKosong');
+    var $loading = $('#supplierBarangLoading');
+    if (!id) { $wrap.hide(); $kosong.hide(); $loading.hide(); return; }
+
+    $wrap.hide(); $kosong.hide(); $loading.show();
+    if (supplierXhr) { supplierXhr.abort(); }
+    supplierXhr = $.getJSON(cfg.produkDariSupplierUrl, {
+      pemasok_id: id,
+      kelompok: $('input[name=jenis_barang]:checked').val() || 'INVENTORY'
+    }).done(function (d) {
+      renderBarangSupplier(d.results);
+    }).fail(function (x) {
+      if (x.statusText !== 'abort') { $loading.hide(); $kosong.show(); }
+    });
+  });
+
+  $('#tambahDariSupplier').on('click', function () {
+    var supplierId = $('#supplierPilih').val();
+    var $checked = $('#supplierBarangList .js-supplier-item:checked');
+    if ($checked.length === 0) { return; }
+
+    // Kumpulkan produk_id yang sudah ada di list agar tidak duplikat.
+    var sudahAda = {};
+    $list.find('.js-produk').each(function () { if ($(this).val()) { sudahAda[$(this).val()] = true; } });
+
+    $checked.each(function () {
+      var d = $(this).data();
+      if (sudahAda[String(d.id)]) { return; } // skip duplikat
+      var $row = tambahBaris();
+      var $sel = $row.find('.js-produk');
+      // Inject option ke select2 lalu trigger select.
+      var opt = new Option(d.nama, d.id, true, true);
+      $sel.append(opt).trigger('change');
+      $row.find('.js-satuan-text').text(d.satuan || '-');
+      $row.find('.js-satuan').val(d.satuan || '');
+      if (d.harga) { $row.find('.js-harga').val(d.harga); }
+      // Set supplier usulan ke supplier yang dipilih.
+      $row.find('select[name="pemasok_usulan_id[]"]').val(supplierId);
+      sudahAda[String(d.id)] = true;
+    });
+
+    // Reset panel.
+    $checked.prop('checked', false);
+    recalc();
+  });
+
+  // Reset panel supplier saat jenis barang berubah.
+  $('input[name=jenis_barang]').on('change.supplier', function () {
+    $('#supplierPilih').val('').trigger('change');
+  });
+  // ─────────────────────────────────────────────────────────────────────────
+
   $list.children('.pp-item').each(function () { initRow($(this)); });
   if ($list.children('.pp-item').length === 0) { tambahBaris(); }
   nomori();

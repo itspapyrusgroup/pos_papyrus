@@ -2,6 +2,12 @@
   $user = auth()->user();
   $jumlahApproval = $user->hasPermission('procurement.approval.approve') ? app(\App\Services\Procurement\ApprovalService::class)->inbox($user)->count() : 0;
   $jumlahNotif = $user->unreadNotifications()->count();
+  $cabangIdsLayout = $user->cabang()->pluck('cabang.id')->all();
+  $jumlahTerimaBarang = \App\Models\Distribusi::query()->where('status', \App\Models\Distribusi::DIKIRIM)
+    ->where(function ($q) use ($user, $cabangIdsLayout) {
+      $q->whereHas('permintaanBarang', fn ($p) => $p->where('dibuat_oleh', $user->id));
+      if (!empty($cabangIdsLayout)) { $q->orWhereIn('cabang_tujuan_id', $cabangIdsLayout); }
+    })->count();
   $aktif = fn (string $pola) => request()->routeIs($pola) ? 'active' : '';
   $bolehPengaturan = $user->hasPermission('procurement.pengaturan.manage');
   $namaBu = $user->cabang()->with('perusahaan:id,nama')->get()->pluck('perusahaan.nama')->filter()->unique()->first() ?? 'Papyrus';
@@ -58,8 +64,14 @@
     @if($user->hasPermission('procurement.gr.read'))
       <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i> Penerimaan Barang</a>
     @endif
+    @if($jumlahTerimaBarang > 0)
+      <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="color:#0891b2;font-weight:600">
+        <i class="bi bi-box-arrow-in-down"></i> Terima Barang
+        <span class="pp-badge">{{ $jumlahTerimaBarang }}</span>
+      </a>
+    @endif
     @if($user->hasPermission('procurement.distribusi.read'))
-      <a class="{{ $aktif('procurement.distribusi.*') }}" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>
+      <a class="{{ $aktif('procurement.distribusi.index') }}" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>
     @endif
     @if($user->hasPermission('procurement.tagihan.read'))
       <a class="{{ $aktif('procurement.tagihan.*') }}" href="{{ route('procurement.tagihan.index') }}"><i class="bi bi-receipt"></i> Tagihan & Hutang</a>
@@ -123,6 +135,10 @@
     @if($user->hasPermission('procurement.gr.read'))
       <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i>GR</a>
     @endif
+    <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="{{ $jumlahTerimaBarang > 0 ? 'color:#0891b2' : '' }}">
+      <i class="bi bi-box-arrow-in-down"></i>Terima
+      @if($jumlahTerimaBarang > 0)<span class="pp-badge">{{ $jumlahTerimaBarang }}</span>@endif
+    </a>
     <a class="{{ $aktif('procurement.notifikasi.*') }}" href="{{ route('procurement.notifikasi.index') }}"><i class="bi bi-bell"></i>Notifikasi
       @if($jumlahNotif > 0)<span class="pp-badge">{{ $jumlahNotif }}</span>@endif</a>
     <button type="button" data-bs-toggle="offcanvas" data-bs-target="#ppLainnya"><i class="bi bi-three-dots"></i>Lainnya</button>

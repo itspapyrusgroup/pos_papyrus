@@ -56,6 +56,17 @@ class HomeController extends Controller
                 'url' => route('procurement.distribusi.index', ['status' => \App\Models\Distribusi::DIKIRIM])];
         }
 
+        // Semua user: barang yang dikirim ke PR milik sendiri atau cabang yang bisa diakses.
+        $jumlahTerima = \App\Models\Distribusi::query()->where('status', \App\Models\Distribusi::DIKIRIM)
+            ->where(function ($q) use ($user, $diizinkan) {
+                $q->whereHas('permintaanBarang', fn ($p) => $p->where('dibuat_oleh', $user->id));
+                if (!empty($diizinkan)) { $q->orWhereIn('cabang_tujuan_id', $diizinkan); }
+            })->count();
+        if ($jumlahTerima > 0) {
+            $tugas[] = ['ikon' => 'bi-box-arrow-in-down', 'warna' => '#0891b2', 'judul' => 'Barang menunggu konfirmasi saya',
+                'jumlah' => $jumlahTerima, 'url' => route('procurement.distribusi.terima')];
+        }
+
         $logGudang = \App\Models\KartuStok::query()
             ->where('tipe_mutasi', 'PEMBELIAN')->where('qty_masuk', '>', 0)
             ->when($this->hasCabangRestriction(), fn ($q) => $q->whereIn('cabang_id', $this->accessibleCabangIds()))
