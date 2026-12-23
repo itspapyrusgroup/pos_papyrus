@@ -12,7 +12,7 @@ class HomeController extends Controller
     public function index(ApprovalService $approval, BudgetService $budget)
     {
         $user = auth()->user();
-        $saya = PermintaanBarang::query()->where('dibuat_oleh', $user->id);
+        $saya = PermintaanBarang::query()->where('dibuat_oleh', $user->id)->with('items');
 
         $periode = preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', (string) request('periode')) ? request('periode') : BudgetService::periode();
         $perusahaanId = request()->integer('perusahaan_id') ?: null;
@@ -40,7 +40,7 @@ class HomeController extends Controller
         // Tugas saya, sesuai izin.
         $tugas = [];
         if ($user->hasPermission('procurement.approval.approve')) {
-            $tugas[] = ['ikon' => 'bi-check2-square', 'warna' => '#d97706', 'judul' => 'PR menunggu persetujuan saya', 'jumlah' => $approval->inbox($user)->count(), 'url' => route('procurement.approval.index')];
+            $tugas[] = ['ikon' => 'bi-check2-square', 'warna' => '#d97706', 'judul' => 'PR menunggu persetujuan saya', 'jumlah' => $approval->inboxCount($user), 'url' => route('procurement.approval.index')];
         }
         if ($user->hasPermission('procurement.po.manage')) {
             $tugas[] = ['ikon' => 'bi-file-earmark-text', 'warna' => '#2563eb', 'judul' => 'PO draft yang perlu diterbitkan', 'jumlah' => $poFilter(\App\Models\PesananPembelian::query()->where('status', 'DRAFT'))->count(), 'url' => route('procurement.po.index', ['status' => 'DRAFT'])];

@@ -69,7 +69,19 @@
               @if($h->sumber === 'IMPORT')<span class="pp-muted">(hist.)</span>@endif
             </span>
           @endforeach
-          @if($baris->count() > 6)<span class="pp-muted small">+{{ $baris->count() - 6 }} lainnya</span>@endif
+          @if($baris->count() > 6)
+            <details class="pp-details mt-1">
+              <summary>Lihat {{ $baris->count() - 6 }} riwayat lainnya</summary>
+              <div class="d-flex flex-wrap gap-2 mt-2">
+                @foreach($baris->slice(6) as $h)
+                  <span class="pp-tag" title="{{ $h->nomor_po ?? $h->sumber }}">
+                    {{ $h->tanggal->format('d/m/y') }}: {{ $rp($h->harga) }}
+                    @if($h->sumber === 'IMPORT')<span class="pp-muted">(hist.)</span>@endif
+                  </span>
+                @endforeach
+              </div>
+            </details>
+          @endif
         </div>
       </div>
     @empty
@@ -81,7 +93,7 @@
     <div class="modal fade" id="modalVendor" tabindex="-1">
       <div class="modal-dialog modal-lg modal-fullscreen-md-down modal-dialog-scrollable"><form class="modal-content" method="POST" action="{{ route('procurement.vendor.update', $vendor->id) }}">
         @csrf @method('PUT')
-        <div class="modal-header"><h5 class="modal-title">Ubah Vendor</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-header"><h5 class="modal-title">Ubah Vendor</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
         <div class="modal-body">@include('procurement.vendor._form', ['vendor' => $vendor])</div>
         <div class="modal-footer"><button type="submit" class="pp-btn">Simpan Perubahan</button></div>
       </form></div>

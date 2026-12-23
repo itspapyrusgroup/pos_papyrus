@@ -16,9 +16,9 @@
   </div>
   <div class="pp-card p-0 table-responsive">
     <div class="p-3"><h2 class="mb-0">Laporan Baris Dilewati (duplikat, error, tidak dicentang)</h2></div>
-    <table class="table align-middle mb-0"><thead><tr><th>Baris</th><th>Status</th><th>Data</th><th>Alasan</th></tr></thead><tbody>
+    <table class="table align-middle mb-0 pp-table-stack"><thead><tr><th>Baris</th><th>Status</th><th>Data</th><th>Alasan</th></tr></thead><tbody>
       @forelse($hasil['masalah'] as $m)
-        <tr><td>{{ $m['baris'] }}</td><td><span class="pp-status {{ $badge[$m['status']] ?? '' }}">{{ ucfirst($m['status']) }}</span></td><td>{{ $m['ringkas'] }}</td><td class="small">{{ implode(' ', $m['pesan']) }}</td></tr>
+        <tr><td data-label="Baris">{{ $m['baris'] }}</td><td data-label="Status"><span class="pp-status {{ $badge[$m['status']] ?? '' }}">{{ ucfirst($m['status']) }}</span></td><td data-label="Data">{{ $m['ringkas'] }}</td><td data-label="Alasan" class="small">{{ implode(' ', $m['pesan']) }}</td></tr>
       @empty
         <tr><td colspan="4"><div class="pp-empty"><i class="bi bi-check2-circle"></i>Semua baris berhasil diimpor.</div></td></tr>
       @endforelse

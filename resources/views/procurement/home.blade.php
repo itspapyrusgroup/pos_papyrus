@@ -7,6 +7,12 @@
     $pct = $kpi['pct_pagu'];
     $warnaPagu = $pct === null ? '#94a3b8' : ($pct > 100 ? '#dc2626' : ($pct >= 80 ? '#f59e0b' : '#059669'));
     $tglPeriode = \Carbon\Carbon::createFromFormat('Y-m-d', $periode . '-01');
+    $u = auth()->user();
+    $linkBudget = $u->hasPermission('procurement.budget.read') ? route('procurement.budget.index', ['periode' => $periode]) : null;
+    $linkPr = $u->hasPermission('procurement.pr.read')
+      ? route('procurement.pr.index', ['status' => 'MENUNGGU'])
+      : ($u->hasPermission('procurement.approval.read') ? route('procurement.approval.index') : null);
+    $linkPo = $u->hasPermission('procurement.po.read') ? route('procurement.po.index') : null;
   @endphp
   <form method="GET" class="d-flex flex-wrap gap-2 align-items-center mb-3">
     <input type="month" name="periode" class="form-control" style="max-width:170px" value="{{ $periode }}" onchange="this.form.submit()" aria-label="Periode">
@@ -14,17 +20,29 @@
     <select name="cabang_id" class="form-select" style="max-width:220px" onchange="this.form.submit()" aria-label="Cabang"><option value="">Semua cabang</option>@foreach($cabangList as $c)<option value="{{ $c->id }}" @selected($cabangId === $c->id)>{{ $c->nama }}</option>@endforeach</select>
   </form>
 
+  @if($perluRevisi->isNotEmpty())
+    <div class="pp-card" style="border-left:4px solid #f59e0b">
+      <h2><i class="bi bi-pencil-square"></i> PR perlu revisi ({{ $perluRevisi->count() }})</h2>
+      @foreach($perluRevisi as $pr)
+        <a class="pp-list-item" href="{{ route('procurement.pr.show', $pr->id) }}">
+          <div class="pp-row"><span class="pp-no">{{ $pr->nomor_permintaan }}</span><span class="pp-status pp-status-revisi">Revisi Diminta</span></div>
+          <div class="pp-muted">{{ $rpj($pr->total_estimasi) }} • {{ $pr->items->count() }} item@if($pr->tanggal_dibutuhkan) • dibutuhkan {{ $pr->tanggal_dibutuhkan->format('d/m/Y') }}@endif</div>
+        </a>
+      @endforeach
+    </div>
+  @endif
+
   <div class="pp-grid pp-4 mb-3" style="grid-template-columns:repeat(auto-fit,minmax(220px,1fr))">
-    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">Pengeluaran Bulan Ini</div><div class="nilai">{{ $rpj($kpi['pengeluaran']) }}</div>
-      <div class="pp-muted">@if($kpi['pagu'] > 0)dari pagu {{ $rpj($kpi['pagu']) }} (<b style="color:{{ $warnaPagu }}">{{ $pct }}%</b>)@else Komitmen PO terbit — belum ada pagu @endif</div></div><div class="ikon"><i class="bi bi-graph-up-arrow"></i></div></div></div>
-    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">Sisa Budget Tersedia</div>
+    <{{ $linkBudget ? 'a' : 'div' }} @if($linkBudget) href="{{ $linkBudget }}" @endif class="pp-card mb-0{{ $linkBudget ? ' pp-card-link' : '' }}" @if($linkBudget) aria-label="Lihat budget" @endif><div class="pp-kpi"><div><div class="judul">Pengeluaran Periode Ini</div><div class="nilai">{{ $rpj($kpi['pengeluaran']) }}</div>
+      <div class="pp-muted">@if($kpi['pagu'] > 0)dari pagu {{ $rpj($kpi['pagu']) }} (<b style="color:{{ $warnaPagu }}">{{ $pct }}%</b>)@else Komitmen PO terbit — belum ada pagu @endif</div></div><div class="ikon"><i class="bi bi-graph-up-arrow"></i></div></div></{{ $linkBudget ? 'a' : 'div' }}>
+    <{{ $linkBudget ? 'a' : 'div' }} @if($linkBudget) href="{{ $linkBudget }}" @endif class="pp-card mb-0{{ $linkBudget ? ' pp-card-link' : '' }}" @if($linkBudget) aria-label="Lihat sisa budget" @endif><div class="pp-kpi"><div><div class="judul">Sisa Budget Tersedia</div>
       @if($kpi['pagu'] > 0)<div class="nilai" style="color:{{ $kpi['sisa_pagu'] < 0 ? '#dc2626' : 'inherit' }}">{{ $rpj($kpi['sisa_pagu']) }}</div>
         <div class="pp-progress mt-2" style="min-width:140px"><span style="width:{{ min($pct, 100) }}%;background:{{ $warnaPagu }}"></span></div>
-      @else<div class="nilai">-</div><div class="pp-muted">Pagu belum diatur</div>@endif</div><div class="ikon biru"><i class="bi bi-wallet2"></i></div></div></div>
-    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PR Menunggu Approval</div><div class="nilai">{{ $kpi['pr_menunggu'] }} Dokumen</div>
-      <div class="small" style="color:#b45309">Senilai {{ $rpj($kpi['pr_menunggu_nilai']) }}</div></div><div class="ikon kuning"><i class="bi bi-clock"></i></div></div></div>
-    <div class="pp-card mb-0"><div class="pp-kpi"><div><div class="judul">PO Aktif / Pengiriman</div><div class="nilai">{{ $kpi['po_aktif'] }} PO Aktif</div>
-      <div class="small" style="color:#2563eb">Total {{ $rpj($kpi['po_aktif_nilai']) }}</div></div><div class="ikon biru"><i class="bi bi-truck"></i></div></div></div>
+      @else<div class="nilai">-</div><div class="pp-muted">Pagu belum diatur</div>@endif</div><div class="ikon biru"><i class="bi bi-wallet2"></i></div></div></{{ $linkBudget ? 'a' : 'div' }}>
+    <{{ $linkPr ? 'a' : 'div' }} @if($linkPr) href="{{ $linkPr }}" @endif class="pp-card mb-0{{ $linkPr ? ' pp-card-link' : '' }}" @if($linkPr) aria-label="Lihat PR menunggu approval" @endif><div class="pp-kpi"><div><div class="judul">PR Menunggu Approval</div><div class="nilai">{{ $kpi['pr_menunggu'] }} Dokumen</div>
+      <div class="small" style="color:#b45309">Senilai {{ $rpj($kpi['pr_menunggu_nilai']) }}</div></div><div class="ikon kuning"><i class="bi bi-clock"></i></div></div></{{ $linkPr ? 'a' : 'div' }}>
+    <{{ $linkPo ? 'a' : 'div' }} @if($linkPo) href="{{ $linkPo }}" @endif class="pp-card mb-0{{ $linkPo ? ' pp-card-link' : '' }}" @if($linkPo) aria-label="Lihat PO aktif" @endif><div class="pp-kpi"><div><div class="judul">PO Aktif / Pengiriman</div><div class="nilai">{{ $kpi['po_aktif'] }} PO Aktif</div>
+      <div class="small" style="color:#2563eb">Total {{ $rpj($kpi['po_aktif_nilai']) }}</div></div><div class="ikon biru"><i class="bi bi-truck"></i></div></div></{{ $linkPo ? 'a' : 'div' }}>
   </div>
 
   @if(count($tugas))
@@ -99,7 +117,7 @@
       @endforelse
     </div>
     <div class="pp-card">
-      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="mb-0">Log Aktivitas Gudang &amp; Penerimaan</h2><a class="fw-bold small" href="{{ route('persediaan.barang-jasa') }}">Cek Stok ›</a></div>
+      <div class="d-flex justify-content-between align-items-center mb-2"><h2 class="mb-0">Log Aktivitas Gudang &amp; Penerimaan</h2>@if(auth()->user()->hasPermission('procurement.stok.read'))<a class="fw-bold small" href="{{ route('procurement.stok.index') }}">Cek Stok ›</a>@endif</div>
       @forelse($logGudang as $log)
         @php $pr = $produkLog[$log->produk_id] ?? null; @endphp
         <div class="d-flex justify-content-between align-items-center gap-2 p-3 mb-2" style="background:var(--pp-bg);border:1px solid var(--pp-line);border-radius:12px">
@@ -113,7 +131,7 @@
     </div>
   </div>
 
-  <div class="pp-grid pp-2">
+  <div class="pp-grid" style="grid-template-columns:repeat(auto-fit,minmax(280px,1fr))">
     @if(auth()->user()->hasPermission('procurement.approval.approve'))
       <div class="pp-card">
         <h2>Perlu persetujuan saya <span class="pp-status pp-status-menunggu">{{ $inbox->count() }}</span></h2>

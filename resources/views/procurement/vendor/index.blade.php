@@ -10,12 +10,12 @@
 
   <form method="GET" class="pp-card">
     <div class="row g-2">
-      <div class="col-12 col-md-5"><input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Cari nama, kategori, PIC"></div>
-      <div class="col-6 col-md-3"><select name="tipe" class="form-select"><option value="">Semua tipe</option>
+      <div class="col-12 col-md-5"><input type="search" name="q" value="{{ request('q') }}" class="form-control" placeholder="Cari nama, kategori, PIC" aria-label="Cari vendor"></div>
+      <div class="col-6 col-md-3"><select name="tipe" class="form-select" aria-label="Tipe vendor"><option value="">Semua tipe</option>
         @foreach(config('procurement.tipe_vendor') as $k => $l)<option value="{{ $k }}" @selected(request('tipe') === $k)>{{ $l }}</option>@endforeach</select></div>
-      <div class="col-6 col-md-3"><select name="aktif" class="form-select">
+      <div class="col-6 col-md-3"><select name="aktif" class="form-select" aria-label="Status vendor">
         <option value="1" @selected(request('aktif', '1') === '1')>Aktif</option><option value="0" @selected(request('aktif') === '0')>Nonaktif</option><option value="semua" @selected(request('aktif') === 'semua')>Semua</option></select></div>
-      <div class="col-12 col-md-1"><button class="pp-btn pp-block" type="submit"><i class="bi bi-search"></i></button></div>
+      <div class="col-12 col-md-1"><button class="pp-btn pp-block" type="submit" aria-label="Cari vendor"><i class="bi bi-search"></i></button></div>
     </div>
   </form>
 
@@ -45,7 +45,7 @@
     <div class="modal fade" id="modalVendor" tabindex="-1">
       <div class="modal-dialog modal-lg modal-fullscreen-md-down modal-dialog-scrollable"><form class="modal-content" method="POST" action="{{ route('procurement.vendor.store') }}">
         @csrf
-        <div class="modal-header"><h5 class="modal-title">Vendor Baru</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
+        <div class="modal-header"><h5 class="modal-title">Vendor Baru</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
         <div class="modal-body">@include('procurement.vendor._form', ['vendor' => new \App\Models\Pemasok()])</div>
         <div class="modal-footer"><button type="submit" class="pp-btn">Simpan Vendor</button></div>
       </form></div>

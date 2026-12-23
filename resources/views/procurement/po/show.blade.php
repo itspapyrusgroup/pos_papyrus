@@ -125,8 +125,8 @@
   @if($bolehKelola && $po->bisaDibatalkan())
     <div class="modal fade" id="modalBatal" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="POST" action="{{ route('procurement.po.batalkan', $po->id) }}">
       @csrf
-      <div class="modal-header"><h5 class="modal-title">Batalkan PO</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body"><label class="form-label">Alasan pembatalan *</label><textarea name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>
+      <div class="modal-header"><h5 class="modal-title">Batalkan PO</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body"><label class="form-label" for="alasanBatalPo">Alasan pembatalan *</label><textarea id="alasanBatalPo" name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>
         <div class="pp-muted mt-2">Qty pada PR akan dibebaskan kembali sehingga bisa dibuatkan PO lain.</div></div>
       <div class="modal-footer"><button type="submit" class="pp-btn pp-danger">Batalkan PO</button></div>
     </form></div></div>

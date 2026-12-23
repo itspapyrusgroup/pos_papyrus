@@ -3,13 +3,13 @@
 @section('content')
   <div class="pp-card">
     <h2>Import Data dari Spreadsheet</h2>
-    <div class="pp-muted mb-3">Unggah .xlsx / .xls / .csv (maks 5 MB, 5.000 baris). Anda akan melihat preview, pemetaan kolom, dan deteksi duplikat sebelum apa pun disimpan.</div>
+    <div class="pp-muted mb-3">Unggah .xlsx / .xls / .csv (maks 5 MB, 5.000 baris). Anda akan melihat pratinjau, pemetaan kolom, dan deteksi duplikat sebelum apa pun disimpan.</div>
     <form method="POST" action="{{ route('procurement.import.unggah') }}" enctype="multipart/form-data" class="row g-3">
       @csrf
-      <div class="col-12 col-md-5"><label class="form-label">Jenis data *</label>
-        <select name="jenis" class="form-select" required>@foreach($jenis as $k => $l)<option value="{{ $k }}" @selected(old('jenis') === $k)>{{ $l }}</option>@endforeach</select></div>
-      <div class="col-12 col-md-7"><label class="form-label">Berkas *</label><input type="file" name="berkas" class="form-control" accept=".xlsx,.xls,.csv,.txt" required></div>
-      <div class="col-12"><button class="pp-btn" type="submit"><i class="bi bi-upload"></i> Unggah & Preview</button></div>
+      <div class="col-12 col-md-5"><label class="form-label" for="importJenis">Jenis data *</label>
+        <select id="importJenis" name="jenis" class="form-select" required>@foreach($jenis as $k => $l)<option value="{{ $k }}" @selected(old('jenis') === $k)>{{ $l }}</option>@endforeach</select></div>
+      <div class="col-12 col-md-7"><label class="form-label" for="importBerkas">Berkas *</label><input id="importBerkas" type="file" name="berkas" class="form-control" accept=".xlsx,.xls,.csv,.txt" required></div>
+      <div class="col-12"><button class="pp-btn" type="submit"><i class="bi bi-upload"></i> Unggah & Pratinjau</button></div>
     </form>
   </div>
   <div class="pp-card">

@@ -15,9 +15,19 @@
   </div>
   @if($kelola && !$retur->dibatalkan())
     <div class="pp-card">
-      <form method="POST" action="{{ route('procurement.retur.batal', $retur->id) }}" class="d-flex gap-2" data-konfirmasi="Batalkan retur ini? Stok dikembalikan.">
-        @csrf<input class="form-control" name="alasan" placeholder="Alasan membatalkan retur" required maxlength="500"><button class="pp-btn pp-danger" type="submit">Batalkan Retur</button></form>
+      <form method="POST" action="{{ route('procurement.retur.batal', $retur->id) }}" class="d-flex flex-wrap gap-2" data-konfirmasi="Batalkan retur ini? Stok dikembalikan.">
+        @csrf<input class="form-control" style="flex:1 1 200px" name="alasan" placeholder="Alasan membatalkan retur" aria-label="Alasan membatalkan retur" required maxlength="500"><button class="pp-btn pp-danger" type="submit">Batalkan Retur</button></form>
     </div>
   @endif
-  @if($riwayat->isNotEmpty())<div class="pp-card"><h2>Riwayat</h2>@foreach($riwayat as $r)<div class="pp-muted">{{ $r->created_at->format('d/m/Y H:i') }} • {{ $r->user?->name }} • <b>{{ $r->aksi }}</b>@if($r->komentar) — {{ $r->komentar }}@endif</div>@endforeach</div>@endif
+  @if($riwayat->isNotEmpty())
+    <div class="pp-card"><h2>Riwayat</h2>
+      <ul class="pp-timeline mb-0">
+        @foreach($riwayat as $r)
+          <li class="ok"><b>{{ $r->aksi }}</b>
+            <span class="pp-muted">· {{ $r->user?->name ?? 'Sistem' }} · {{ $r->created_at->format('d/m/Y H:i') }}</span>
+            @if($r->komentar)<div>{{ $r->komentar }}</div>@endif</li>
+        @endforeach
+      </ul>
+    </div>
+  @endif
 @endsection

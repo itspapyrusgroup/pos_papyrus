@@ -18,15 +18,15 @@
   <form method="GET" class="pp-card">
     <div class="row g-2 align-items-end">
       @if($perlu['tanggal'])
-        <div class="col-6 col-md-2"><label class="form-label">Dari</label><input type="date" name="dari" class="form-control" value="{{ $f['dari'] ?? '' }}"></div>
-        <div class="col-6 col-md-2"><label class="form-label">Sampai</label><input type="date" name="sampai" class="form-control" value="{{ $f['sampai'] ?? '' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label" for="lapDari">Dari</label><input type="date" id="lapDari" name="dari" class="form-control" value="{{ $f['dari'] ?? '' }}"></div>
+        <div class="col-6 col-md-2"><label class="form-label" for="lapSampai">Sampai</label><input type="date" id="lapSampai" name="sampai" class="form-control" value="{{ $f['sampai'] ?? '' }}"></div>
       @endif
-      @if($perlu['periode'])<div class="col-6 col-md-2"><label class="form-label">Periode</label><input type="month" name="periode" class="form-control" value="{{ $f['periode'] ?? now()->format('Y-m') }}"></div>@endif
-      <div class="col-6 col-md-2"><label class="form-label">Badan usaha</label><select name="perusahaan_id" class="form-select"><option value="">Semua</option>@foreach($perusahaan as $p)<option value="{{ $p->id }}" @selected(($f['perusahaan_id'] ?? null) == $p->id)>{{ $p->kode }}</option>@endforeach</select></div>
-      <div class="col-6 col-md-2"><label class="form-label">Cabang</label><select name="cabang_id" class="form-select"><option value="">Semua</option>@foreach($cabang as $c)<option value="{{ $c->id }}" @selected(($f['cabang_id'] ?? null) == $c->id)>{{ $c->nama }}</option>@endforeach</select></div>
-      @if($perlu['dimensi'])<div class="col-6 col-md-2"><label class="form-label">Kelompokkan per</label><select name="dimensi" class="form-select">@foreach($dimensi as $k => $l)<option value="{{ $k }}" @selected(($hasil['dimensi'] ?? 'supplier') === $k)>{{ $l }}</option>@endforeach</select></div>@endif
-      @if($perlu['barang'])<div class="col-6 col-md-2"><label class="form-label">Kode / nama barang</label><input name="q" class="form-control" value="{{ $f['q'] ?? '' }}"></div>@endif
-      @if($perlu['pemasok'])<div class="col-6 col-md-2"><label class="form-label">Supplier</label><select name="pemasok_id" class="form-select"><option value="">Semua</option>@foreach($pemasok as $s)<option value="{{ $s->id }}" @selected(($f['pemasok_id'] ?? null) == $s->id)>{{ $s->nama }}</option>@endforeach</select></div>@endif
+      @if($perlu['periode'])<div class="col-6 col-md-2"><label class="form-label" for="lapPeriode">Periode</label><input type="month" id="lapPeriode" name="periode" class="form-control" value="{{ $f['periode'] ?? now()->format('Y-m') }}"></div>@endif
+      <div class="col-6 col-md-2"><label class="form-label" for="lapPerusahaan">Badan usaha</label><select id="lapPerusahaan" name="perusahaan_id" class="form-select"><option value="">Semua</option>@foreach($perusahaan as $p)<option value="{{ $p->id }}" @selected(($f['perusahaan_id'] ?? null) == $p->id)>{{ $p->kode }}</option>@endforeach</select></div>
+      <div class="col-6 col-md-2"><label class="form-label" for="lapCabang">Cabang</label><select id="lapCabang" name="cabang_id" class="form-select"><option value="">Semua</option>@foreach($cabang as $c)<option value="{{ $c->id }}" @selected(($f['cabang_id'] ?? null) == $c->id)>{{ $c->nama }}</option>@endforeach</select></div>
+      @if($perlu['dimensi'])<div class="col-6 col-md-2"><label class="form-label" for="lapDimensi">Kelompokkan per</label><select id="lapDimensi" name="dimensi" class="form-select">@foreach($dimensi as $k => $l)<option value="{{ $k }}" @selected(($hasil['dimensi'] ?? 'supplier') === $k)>{{ $l }}</option>@endforeach</select></div>@endif
+      @if($perlu['barang'])<div class="col-6 col-md-2"><label class="form-label" for="lapQ">Kode / nama barang</label><input id="lapQ" name="q" class="form-control" value="{{ $f['q'] ?? '' }}"></div>@endif
+      @if($perlu['pemasok'])<div class="col-6 col-md-2"><label class="form-label" for="lapPemasok">Supplier</label><select id="lapPemasok" name="pemasok_id" class="form-select"><option value="">Semua</option>@foreach($pemasok as $s)<option value="{{ $s->id }}" @selected(($f['pemasok_id'] ?? null) == $s->id)>{{ $s->nama }}</option>@endforeach</select></div>@endif
       <div class="col-6 col-md-2"><button class="pp-btn pp-block" type="submit"><i class="bi bi-funnel"></i> Terapkan</button></div>
     </div>
   </form>
@@ -49,7 +49,7 @@
     <div class="pp-card d-flex flex-wrap gap-4"><b>Rata-rata (hari):</b>@foreach($hasil['rata'] as $i => $v)<span>{{ $hasil['kolom'][$i][0] }}: <b>{{ $v ?? '-' }}</b></span>@endforeach</div>
   @endif
 
-  <div class="pp-card p-0 table-responsive">
+  <div class="pp-card p-0 table-responsive d-none d-md-block">
     <table class="table align-middle mb-0">
       <thead><tr>@foreach($hasil['kolom'] as [$nama, $tipe])<th class="{{ in_array($tipe, ['rp', 'angka', 'persen']) ? 'text-end' : '' }}">{{ $nama }}</th>@endforeach</tr></thead>
       <tbody>
@@ -63,6 +63,32 @@
         <tfoot><tr class="fw-bold">@foreach($hasil['kolom'] as $i => [$nama, $tipe])<td class="{{ in_array($tipe, ['rp', 'angka', 'persen']) ? 'text-end' : '' }}">@if($i === 0)Total @elseif(isset($hasil['total'][$i])){{ $fmt($hasil['total'][$i], $tipe) }}@endif</td>@endforeach</tr></tfoot>
       @endif
     </table>
+  </div>
+
+  <div class="d-md-none">
+    @forelse($tampil as $baris)
+      <div class="pp-card">
+        @foreach($baris as $i => $v)
+          @php [$nama, $tipe] = $hasil['kolom'][$i]; @endphp
+          <div class="d-flex justify-content-between align-items-start gap-2 py-1 border-bottom">
+            <span class="pp-muted">{{ $nama }}</span><b class="text-end">{{ $fmt($v, $tipe) }}</b>
+          </div>
+        @endforeach
+      </div>
+    @empty
+      <div class="pp-card pp-empty"><i class="bi bi-file-earmark-bar-graph"></i>Tidak ada data untuk filter ini.</div>
+    @endforelse
+    @if(!empty($hasil['total']))
+      <div class="pp-card">
+        <div class="fw-bold mb-1">Total</div>
+        @foreach($hasil['kolom'] as $i => [$nama, $tipe])
+          @if($i === 0 || !isset($hasil['total'][$i])) @continue @endif
+          <div class="d-flex justify-content-between align-items-start gap-2 py-1 border-bottom">
+            <span class="pp-muted">{{ $nama }}</span><b class="text-end">{{ $fmt($hasil['total'][$i], $tipe) }}</b>
+          </div>
+        @endforeach
+      </div>
+    @endif
   </div>
   @if(count($hasil['baris']) > $batas)<div class="pp-muted mb-4">Menampilkan {{ $batas }} baris pertama. Ekspor Excel/CSV memuat seluruh {{ count($hasil['baris']) }} baris.</div>@endif
 @endsection
