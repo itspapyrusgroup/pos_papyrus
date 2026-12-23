@@ -16,6 +16,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class PurchaseOrderController extends Controller
 {
@@ -281,7 +282,22 @@ class PurchaseOrderController extends Controller
             'produk_id' => ['required', 'integer', 'exists:produk,id'],
         ]);
 
-        $item = PermintaanBarangItem::query()->findOrFail($data['item_id']);
+        $item = PermintaanBarangItem::query()->with('permintaanBarang')->findOrFail($data['item_id']);
+        $pr = $item->permintaanBarang;
+        if (!$pr) {
+            throw ValidationException::withMessages(['item_id' => ['Baris PR tidak ditemukan.']]);
+        }
+        $this->ensureCabangAccessible((int) $pr->cabang_id);
+        if (!in_array($pr->status, [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO], true)) {
+            throw ValidationException::withMessages(['item_id' => ['PR tidak sedang menunggu pembuatan PO.']]);
+        }
+        $produk = Produk::query()->with('kategoriProduk')->find((int) $data['produk_id']);
+        if (!$produk || !$produk->status || $produk->kategoriProduk?->tipe !== 'BARANG') {
+            throw ValidationException::withMessages(['produk_id' => ['Barang master tidak aktif atau bukan barang persediaan.']]);
+        }
+        if ((string) ($produk->kelompok ?: 'INVENTORY') !== (string) ($pr->jenis_barang ?: 'INVENTORY')) {
+            throw ValidationException::withMessages(['produk_id' => ['Kelompok barang tidak sesuai dengan jenis PR.']]);
+        }
         $item->update(['produk_id' => $data['produk_id']]);
         \App\Models\AuditLog::catat($item->permintaanBarang, 'tautkan_item', ['item' => $item->id, 'nama_bebas' => $item->nama_bebas], ['produk_id' => $data['produk_id']]);
 

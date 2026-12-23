@@ -116,7 +116,7 @@ class PermintaanBarang extends Model
 
     public function bisaDibatalkan(): bool
     {
-        return $this->bisaDiedit() || $this->sedangMenunggu();
+        return $this->bisaDiedit() || $this->sedangMenunggu() || $this->status === self::STATUS_DISETUJUI;
     }
 
     /** Total memakai qty yang sudah disetujui (bila ada) sehingga ikut berkurang jika approver mengurangi qty. */

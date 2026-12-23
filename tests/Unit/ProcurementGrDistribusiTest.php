@@ -15,6 +15,7 @@ use App\Services\Procurement\BudgetService;
 use App\Services\Procurement\DistribusiService;
 use App\Services\Procurement\GoodsReceiptService;
 use App\Services\Procurement\NomorDokumenService;
+use App\Services\Procurement\ReturService;
 use App\Services\Procurement\VendorPerformaService;
 use App\Services\StokService;
 use App\Services\Procurement\PurchaseOrderService;
@@ -40,8 +41,8 @@ class ProcurementGrDistribusiTest extends TestCase
             $this->markTestSkipped('Hanya untuk sqlite in-memory.');
         }
 
-        foreach (['distribusi_item', 'distribusi', 'penerimaan_barang_item', 'kartu_stok', 'stok_cabang', 'notifications', 'audit_log', 'nomor_dokumen', 'harga_supplier_history', 'penerimaan_barang', 'pesanan_pembelian_item',
-                     'pesanan_pembelian', 'permintaan_barang_item', 'permintaan_barang', 'produk', 'satuan', 'pemasok', 'cabang', 'perusahaan', 'users', 'roles'] as $t) {
+        foreach (['distribusi_item', 'distribusi', 'retur_pembelian_item', 'retur_pembelian', 'penerimaan_barang_item', 'kartu_stok', 'stok_cabang', 'notifications', 'audit_log', 'nomor_dokumen', 'harga_supplier_history', 'penerimaan_barang', 'pesanan_pembelian_item',
+                     'pesanan_pembelian', 'permintaan_barang_item', 'permintaan_barang', 'produk', 'satuan', 'pemasok', 'cabang_user', 'cabang', 'perusahaan', 'users', 'roles'] as $t) {
             Schema::dropIfExists($t);
         }
 
@@ -60,6 +61,9 @@ class ProcurementGrDistribusiTest extends TestCase
             $t->string('no_hp')->nullable(); $t->boolean('status')->default(true); $t->timestamps();
         });
         Schema::create('cabang', fn ($t) => [$t->id(), $t->unsignedBigInteger('perusahaan_id')->nullable(), $t->string('nama'), $t->timestamps()]);
+        Schema::create('cabang_user', function ($t) {
+            $t->id(); $t->unsignedBigInteger('cabang_id'); $t->unsignedBigInteger('user_id'); $t->timestamps();
+        });
         Schema::create('satuan', fn ($t) => [$t->id(), $t->string('nama'), $t->timestamps()]);
         Schema::create('produk', function ($t) {
             $t->id(); $t->string('kode'); $t->string('nama'); $t->unsignedBigInteger('satuan_id')->nullable(); $t->timestamps();
@@ -70,7 +74,7 @@ class ProcurementGrDistribusiTest extends TestCase
         });
         Schema::create('permintaan_barang', function ($t) {
             $t->id(); $t->string('nomor_permintaan'); $t->unsignedBigInteger('cabang_id'); $t->unsignedBigInteger('perusahaan_id')->nullable();
-            $t->date('tanggal_permintaan'); $t->unsignedBigInteger('departemen_id')->nullable(); $t->string('status')->default('DRAFT'); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
+            $t->unsignedBigInteger('kategori_budget_id')->nullable(); $t->date('tanggal_permintaan'); $t->unsignedBigInteger('departemen_id')->nullable(); $t->string('status')->default('DRAFT'); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
         });
         Schema::create('permintaan_barang_item', function ($t) {
             $t->id(); $t->unsignedBigInteger('permintaan_barang_id'); $t->unsignedBigInteger('produk_id')->nullable(); $t->boolean('is_item_baru')->default(false);
@@ -115,6 +119,19 @@ class ProcurementGrDistribusiTest extends TestCase
             $t->id(); $t->unsignedBigInteger('produk_id'); $t->unsignedBigInteger('cabang_id'); $t->string('tipe_mutasi'); $t->string('referensi_tipe')->nullable();
             $t->unsignedBigInteger('referensi_id')->nullable(); $t->decimal('qty_masuk', 18, 2)->default(0); $t->decimal('qty_keluar', 18, 2)->default(0);
             $t->decimal('saldo_akhir', 18, 2)->default(0); $t->text('catatan')->nullable(); $t->timestamp('tanggal_mutasi')->nullable(); $t->timestamps();
+        });
+        Schema::create('kategori_budget', function ($t) {
+            $t->id(); $t->string('nama'); $t->timestamps();
+        });
+        Schema::create('retur_pembelian', function ($t) {
+            $t->id(); $t->string('nomor_retur')->nullable(); $t->unsignedBigInteger('penerimaan_barang_id'); $t->unsignedBigInteger('pesanan_pembelian_id');
+            $t->unsignedBigInteger('pemasok_id')->nullable(); $t->unsignedBigInteger('cabang_id'); $t->date('tanggal_retur')->nullable();
+            $t->string('status')->default('POSTED'); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->text('catatan')->nullable();
+            $t->timestamp('dibatalkan_at')->nullable(); $t->unsignedBigInteger('dibatalkan_oleh')->nullable(); $t->text('alasan_batal')->nullable(); $t->timestamps();
+        });
+        Schema::create('retur_pembelian_item', function ($t) {
+            $t->id(); $t->unsignedBigInteger('retur_pembelian_id'); $t->unsignedBigInteger('penerimaan_barang_item_id');
+            $t->unsignedBigInteger('produk_id')->nullable(); $t->decimal('qty', 14, 2)->default(0); $t->text('alasan_retur')->nullable(); $t->timestamps();
         });
         Schema::create('distribusi', function ($t) {
             $t->id(); $t->string('nomor')->unique(); $t->unsignedBigInteger('permintaan_barang_id')->nullable(); $t->unsignedBigInteger('gudang_id'); $t->unsignedBigInteger('cabang_tujuan_id');
@@ -196,7 +213,7 @@ class ProcurementGrDistribusiTest extends TestCase
         [$pr, [$item]] = $this->pr($gudang, $bu, [$produk => $qtyPr]);
         $po = $this->svc->buatDraft([['item_id' => $item->id, 'qty' => $qtyPo, 'pemasok_id' => $v, 'harga' => 1000]], $gudang, $this->user)->first();
         if ($estimasi) {
-            $po->update(['estimasi_tiba' => $estimasi]);
+            $po->update(['tanggal_po' => $estimasi, 'estimasi_tiba' => $estimasi]);
         }
         $po = $this->svc->terbitkan($po, $this->user);
 
@@ -411,4 +428,132 @@ class ProcurementGrDistribusiTest extends TestCase
         $this->expectException(ValidationException::class);
         $this->stok->keluar($this->produk('X'), 1, 1, 'ADJUSTMENT', 'tes', 1);
     }
+
+    public function test_retur_menyinkronkan_po_dan_memblokir_batal_gr(): void
+    {
+        [$pr, $item, $po, $poItem, $gudang, $produk] = $this->poTerbit();
+        $gr = $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 10]], $this->user);
+        $grItem = $gr->items()->first();
+        $retur = new ReturService($this->stok, new NomorDokumenService(), $this->gr);
+
+        $retur->buat($gr, today()->toDateString(), [$grItem->id => ['qty' => 4, 'alasan' => 'Rusak']], null, $this->user);
+        $this->assertSame(PesananPembelian::SEBAGIAN, $po->refresh()->status);
+        $this->assertEquals(6, $item->refresh()->qty_diterima);
+        $this->assertEquals(6, $this->stok->saldo($produk, $gudang));
+
+        try {
+            $this->gr->batalkan($gr, 'Salah input', $this->user);
+            $this->fail('GR dengan retur aktif tidak boleh dibatalkan');
+        } catch (ValidationException) {
+        }
+
+        $returTerakhir = \App\Models\ReturPembelian::query()->latest('id')->firstOrFail();
+        $retur->batal($returTerakhir, 'Batal retur', $this->user);
+        $this->assertSame(PesananPembelian::DITERIMA, $po->refresh()->status);
+        $this->assertEquals(10, $item->refresh()->qty_diterima);
+        $this->assertEquals(10, $this->stok->saldo($produk, $gudang));
+    }
+
+    public function test_gr_pengganti_setelah_retur_dan_reject_dibatasi(): void
+    {
+        [$pr, $item, $po, $poItem, $gudang, $produk] = $this->poTerbit();
+        $gr = $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 10]], $this->user);
+        $retur = new ReturService($this->stok, new NomorDokumenService(), $this->gr);
+        $retur->buat($gr, today()->toDateString(), [$gr->items()->first()->id => ['qty' => 4, 'alasan' => 'Rusak']], null, $this->user);
+        $this->assertSame(PesananPembelian::SEBAGIAN, $po->refresh()->status);
+
+        // Sisa PO setelah retur boleh diterima kembali sebagai pengganti.
+        $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 4]], $this->user);
+        $this->assertSame(PesananPembelian::DITERIMA, $po->refresh()->status);
+        $this->assertEquals(10, $this->stok->saldo($produk, $gudang));
+        $this->assertEquals(10, $item->refresh()->qty_diterima);
+
+        try {
+            $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 1, 'reject' => 1, 'alasan_reject' => 'x']], $this->user);
+            $this->fail('PO selesai tidak boleh menerima lagi');
+        } catch (ValidationException) {
+        }
+    }
+
+    public function test_reject_melebihi_sisa_po_ditolak(): void
+    {
+        [$pr, $item, $po, $poItem, $gudang, $produk] = $this->poTerbit();
+        try {
+            $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 8, 'reject' => 3, 'alasan_reject' => 'Rusak']], $this->user);
+            $this->fail('Total qty + reject melebihi PO harus ditolak');
+        } catch (ValidationException) {
+        }
+        $this->assertEquals(0, $this->stok->saldo($produk, $gudang));
+    }
+
+    public function test_rating_vendor_dikosongkan_bila_semua_gr_dibatalkan(): void
+    {
+        [$pr, $item, $po, $poItem, $gudang, $produk, $vendor] = $this->poTerbit();
+        $gr = $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 10]], $this->user);
+        $this->assertNotNull(DB::table('pemasok')->where('id', $vendor)->value('rating_otomatis'));
+        $this->gr->batalkan($gr, 'Salah', $this->user);
+        $this->assertNull(DB::table('pemasok')->where('id', $vendor)->value('rating_otomatis'));
+    }
+
+    public function test_budget_aktual_net_retur_dan_pagu_difilter_cabang(): void
+    {
+        $bu = $this->bu('C001');
+        $cab1 = $this->cabang($bu);
+        $cab2 = $this->cabang($bu);
+        $produk = $this->produk('Kertas');
+        $v = $this->vendor('V');
+        [$pr, [$item]] = $this->pr($cab1, $bu, [$produk => 10]);
+        $pr->update(['kategori_budget_id' => 7]);
+        DB::table('kategori_budget')->insert(['id' => 7, 'nama' => 'ATK', 'created_at' => now(), 'updated_at' => now()]);
+
+        $po = $this->svc->buatDraft([['item_id' => $item->id, 'qty' => 10, 'pemasok_id' => $v, 'harga' => 1000]], $cab1, $this->user)->first();
+        $po = $this->svc->terbitkan($po, $this->user);
+        $poItem = $po->items()->first();
+        $gr = $this->gr->terima($po, ['tanggal_penerimaan' => today()->toDateString()], [$poItem->id => ['qty' => 10]], $this->user);
+        $retur = new ReturService($this->stok, new NomorDokumenService(), $this->gr);
+        $retur->buat($gr, today()->toDateString(), [$gr->items()->first()->id => ['qty' => 4, 'alasan' => 'Rusak']], null, $this->user);
+
+        $bs = new BudgetService();
+        $aktual = $bs->aktualPerKategori(now()->format('Y-m'), $bu, [$cab1]);
+        $this->assertEquals(6000, $aktual[7] ?? 0, 'aktual GR dikurangi retur');
+
+        foreach ([[null, 1000], [$cab1, 500], [$cab2, 300]] as [$cab, $nominal]) {
+            DB::table('budget')->insert([
+                'periode' => now()->format('Y-m'), 'perusahaan_id' => $bu, 'kategori_budget_id' => 7,
+                'cabang_id' => $cab, 'nominal' => $nominal, 'created_at' => now(), 'updated_at' => now(),
+            ]);
+        }
+        $ring = collect($bs->ringkasan(now()->format('Y-m'), $bu, [$cab1]))->firstWhere('kategori_id', 7);
+        $this->assertEquals(1500, $ring['pagu'], 'pagu umum + pagu cabang saja');
+        $this->assertEquals(10000, $ring['komitmen']);
+        $this->assertEquals(6000, $ring['aktual']);
+    }
+
+    public function test_budget_cek_po_memakai_grand_total_dan_pr_terbuka_memakai_qty_disetujui(): void
+    {
+        $bu = $this->bu('C001');
+        $cab = $this->cabang($bu);
+        $produk = $this->produk('Kertas');
+        $v = $this->vendor('V');
+        DB::table('kategori_budget')->insert(['id' => 7, 'nama' => 'ATK', 'created_at' => now(), 'updated_at' => now()]);
+        DB::table('budget')->insert([
+            'periode' => now()->format('Y-m'), 'perusahaan_id' => $bu, 'kategori_budget_id' => 7,
+            'cabang_id' => null, 'nominal' => 12000, 'created_at' => now(), 'updated_at' => now(),
+        ]);
+        [$pr, [$item]] = $this->pr($cab, $bu, [$produk => 10]);
+        $pr->update(['kategori_budget_id' => 7]);
+        $po = $this->svc->buatDraft([['item_id' => $item->id, 'qty' => 10, 'pemasok_id' => $v, 'harga' => 1000]], $cab, $this->user)->first();
+        $baris = $po->items()->first();
+        $po = $this->svc->simpanDraft($po, ['ongkir' => 5000], [$baris->id => ['qty' => 10, 'harga' => 1000, 'diskon' => 0]], $this->user);
+        $bs = new BudgetService();
+        $cek = $bs->cekPo($po);
+        $this->assertTrue($cek['lewat'], 'ongkir ikut dihitung dalam nilai PO');
+
+        // PR terbuka memakai qty_disetujui, bukan qty awal.
+        $item->update(['qty_disetujui' => 4, 'qty_po' => 0]);
+        PermintaanBarang::query()->whereKey($pr->id)->update(['status' => PermintaanBarang::STATUS_DISETUJUI]);
+        $terbuka = $bs->prTerbukaPerKategori(now()->format('Y-m'), $bu, null, [$cab]);
+        $this->assertEquals(4000, $terbuka[7] ?? 0);
+    }
 }
+

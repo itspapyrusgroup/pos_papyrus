@@ -3,11 +3,14 @@
 namespace App\Services\Procurement;
 
 use App\Models\AuditLog;
+use App\Models\Distribusi;
+use App\Models\DistribusiItem;
 use App\Models\PenerimaanBarang;
 use App\Models\PenerimaanBarangItem;
 use App\Models\PermintaanBarang;
 use App\Models\PermintaanBarangItem;
 use App\Models\PesananPembelian;
+use App\Models\ReturPembelian;
 use App\Models\User;
 use App\Notifications\ProcurementNotification;
 use App\Services\StokService;
@@ -27,10 +30,18 @@ class GoodsReceiptService
     ) {
     }
 
-    /** Qty yang sudah diterima (lolos QC, belum dibatalkan) untuk satu baris PO. */
+    /** Qty bersih yang sudah diterima (lolos QC, belum dibatalkan, dikurangi retur aktif) untuk satu baris PO. */
     public function diterima(int $poItemId): float
     {
-        return (float) PenerimaanBarangItem::query()->where('pesanan_pembelian_item_id', $poItemId)->sum('qty_terima');
+        $bruto = (float) PenerimaanBarangItem::query()->where('pesanan_pembelian_item_id', $poItemId)->sum('qty_terima');
+        $retur = (float) \Illuminate\Support\Facades\DB::table('retur_pembelian_item as ri')
+            ->join('retur_pembelian as r', 'r.id', '=', 'ri.retur_pembelian_id')
+            ->join('penerimaan_barang_item as gi', 'gi.id', '=', 'ri.penerimaan_barang_item_id')
+            ->where('gi.pesanan_pembelian_item_id', $poItemId)
+            ->whereNull('r.dibatalkan_at')
+            ->sum('ri.qty');
+
+        return max(round($bruto - $retur, 2), 0);
     }
 
     public function sisa(\App\Models\PesananPembelianItem $item): float
@@ -69,9 +80,10 @@ class GoodsReceiptService
                 }
 
                 $batas = round((float) $item->qty * (1 + $toleransi / 100), 2);
-                if ($this->diterima($item->id) + $qty > $batas + PurchaseOrderService::TOLERANSI) {
+                $sisaToleransi = max(round($batas - $this->diterima($item->id), 2), 0);
+                if ($qty + $reject > $sisaToleransi + PurchaseOrderService::TOLERANSI) {
                     $nama = $item->produk?->nama ?? "baris #{$item->id}";
-                    throw $this->galat("Qty diterima {$nama} melebihi qty PO (sisa {$this->sisa($item)}).");
+                    throw $this->galat("Total qty diterima + reject {$nama} ({$qty} + {$reject}) melebihi sisa PO ({$this->sisa($item)}).");
                 }
 
                 $dipakai[] = [$item, $qty, $reject, $in];
@@ -108,7 +120,10 @@ class GoodsReceiptService
 
                 if ($qty > 0) {
                     $this->stok->masuk($item->produk_id, $po->cabang_id, $qty, 'PEMBELIAN', 'penerimaan_barang', $gr->id, "GR {$gr->nomor_penerimaan} (PO {$po->nomor_po})");
-                    $item->itemPr?->increment('qty_diterima', $qty);
+                    $itemPr = $item->permintaan_barang_item_id
+                        ? PermintaanBarangItem::query()->whereKey($item->permintaan_barang_item_id)->lockForUpdate()->first()
+                        : null;
+                    $itemPr?->increment('qty_diterima', $qty);
                 }
             }
 
@@ -138,14 +153,22 @@ class GoodsReceiptService
             foreach ($gr->items as $it) {
                 $qty = (float) $it->qty_terima;
                 if ($qty > 0) {
-                    // Cek apakah barang sudah terdistribusi — tidak boleh batalkan GR bila sudah.
-                    $itemPr = PermintaanBarangItem::query()->find(optional($po->items->firstWhere('id', $it->pesanan_pembelian_item_id))->permintaan_barang_item_id);
+                    $adaRetur = ReturPembelian::query()->whereNull('dibatalkan_at')
+                        ->whereHas('items', fn ($q) => $q->where('penerimaan_barang_item_id', $it->id))->exists();
+                    if ($adaRetur) {
+                        throw $this->galat("Barang {$it->produk?->nama} sudah ada retur aktif. Batalkan retur terlebih dahulu sebelum membatalkan GR ini.");
+                    }
+                    // Cek apakah barang sudah terdistribusi atau masih ada distribusi aktif — tidak boleh batalkan GR bila sudah.
+                    $itemPr = PermintaanBarangItem::query()->lockForUpdate()->find(optional($po->items->firstWhere('id', $it->pesanan_pembelian_item_id))->permintaan_barang_item_id);
                     if ($itemPr && (float) $itemPr->qty_didistribusi > 0) {
                         throw $this->galat("Barang {$it->produk?->nama} sudah terdistribusi. Batalkan distribusinya terlebih dahulu sebelum membatalkan GR ini.");
                     }
+                    if ($itemPr && DistribusiItem::query()->where('permintaan_barang_item_id', $itemPr->id)
+                        ->whereHas('distribusi', fn ($q) => $q->whereIn('status', [Distribusi::DRAFT, Distribusi::DIKIRIM]))->exists()) {
+                        throw $this->galat("Barang {$it->produk?->nama} masih ada distribusi aktif. Batalkan distribusinya terlebih dahulu sebelum membatalkan GR ini.");
+                    }
                     // Mutasi balik; gagal bila stok sudah terpakai/terdistribusi (saldo tidak cukup).
                     $this->stok->keluar($it->produk_id, $gr->cabang_id, $qty, 'PEMBATALAN_GR', 'penerimaan_barang', $gr->id, "Pembatalan GR {$gr->nomor_penerimaan}");
-                    $itemPr = PermintaanBarangItem::query()->find(optional($po->items->firstWhere('id', $it->pesanan_pembelian_item_id))->permintaan_barang_item_id);
                     $itemPr?->update(['qty_diterima' => max((float) $itemPr->qty_diterima - $qty, 0)]);
                 }
                 $it->update(['qty_dibatalkan' => $qty, 'qty_terima' => 0]);

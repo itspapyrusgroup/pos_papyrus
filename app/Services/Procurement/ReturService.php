@@ -16,7 +16,7 @@ use Illuminate\Validation\ValidationException;
 /** Retur barang ke supplier dari GR yang sudah diposting: stok langsung keluar; pembatalan mengembalikan stok. */
 class ReturService
 {
-    public function __construct(private StokService $stok, private NomorDokumenService $nomor)
+    public function __construct(private StokService $stok, private NomorDokumenService $nomor, private GoodsReceiptService $gr)
     {
     }
 
@@ -36,6 +36,13 @@ class ReturService
             $gr = PenerimaanBarang::query()->with(['items', 'pesananPembelian'])->lockForUpdate()->findOrFail($gr->id);
             if ($gr->status !== 'POSTED') {
                 throw $this->galat('Retur hanya bisa dibuat dari GR yang berstatus diposting.');
+            }
+            $tglCek = \Carbon\Carbon::parse($tanggal);
+            if ($tglCek->gt(today())) {
+                throw $this->galat('Tanggal retur tidak boleh di masa depan.');
+            }
+            if ($gr->tanggal_penerimaan && $tglCek->lt($gr->tanggal_penerimaan)) {
+                throw $this->galat('Tanggal retur tidak boleh sebelum tanggal penerimaan barang.');
             }
 
             $dipakai = [];
@@ -78,11 +85,14 @@ class ReturService
                 // Kurangi qty_diterima di baris PR agar sisaDistribusi() tidak menghitung lebih.
                 $poItem = PesananPembelianItem::query()->find($item->pesanan_pembelian_item_id);
                 if ($poItem?->permintaan_barang_item_id) {
-                    PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)
-                        ->update(['qty_diterima' => DB::raw("GREATEST(COALESCE(qty_diterima,0) - {$qty}, 0)")]);
+                    $itemPr = PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)->lockForUpdate()->first();
+                    $itemPr?->update(['qty_diterima' => max(round((float) $itemPr->qty_diterima - $qty, 2), 0)]);
                 }
             }
 
+            if ($gr->pesananPembelian) {
+                $this->gr->segarkanStatusPo($gr->pesananPembelian);
+            }
             AuditLog::catat($retur, 'buat', null, ['gr' => $gr->nomor_penerimaan, 'baris' => count($dipakai)], $catatan, $user);
 
             return $retur->refresh();
@@ -107,11 +117,15 @@ class ReturService
                 $grItem = PenerimaanBarangItem::query()->find($it->penerimaan_barang_item_id);
                 $poItem = $grItem ? PesananPembelianItem::query()->find($grItem->pesanan_pembelian_item_id) : null;
                 if ($poItem?->permintaan_barang_item_id) {
-                    PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)
-                        ->increment('qty_diterima', (float) $it->qty);
+                    $itemPr = PermintaanBarangItem::query()->whereKey($poItem->permintaan_barang_item_id)->lockForUpdate()->first();
+                    $itemPr?->increment('qty_diterima', (float) $it->qty);
                 }
             }
             $retur->update(['dibatalkan_at' => now(), 'dibatalkan_oleh' => $user->id, 'alasan_batal' => $alasan]);
+            $retur->loadMissing('pesananPembelian');
+            if ($retur->pesananPembelian) {
+                $this->gr->segarkanStatusPo($retur->pesananPembelian);
+            }
             AuditLog::catat($retur, 'batalkan', ['status' => 'POSTED'], ['status' => 'DIBATALKAN'], $alasan, $user);
 
             return $retur->refresh();

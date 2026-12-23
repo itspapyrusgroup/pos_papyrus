@@ -100,14 +100,17 @@ class LaporanService
         $diterima = DB::table('penerimaan_barang_item as g')->join('penerimaan_barang as h', 'h.id', '=', 'g.penerimaan_barang_id')
             ->where('h.status', 'POSTED')->whereIn('h.pesanan_pembelian_id', $po->pluck('id'))->groupBy('h.pesanan_pembelian_id')
             ->selectRaw('h.pesanan_pembelian_id as pid, SUM(g.qty_terima) as q')->pluck('q', 'pid');
+        $retur = DB::table('retur_pembelian_item as ri')->join('retur_pembelian as r', 'r.id', '=', 'ri.retur_pembelian_id')
+            ->whereNull('r.dibatalkan_at')->whereIn('r.pesanan_pembelian_id', $po->pluck('id'))->groupBy('r.pesanan_pembelian_id')
+            ->selectRaw('r.pesanan_pembelian_id as pid, SUM(ri.qty) as q')->pluck('q', 'pid');
 
-        $baris = $po->map(function ($p) use ($dipesan, $diterima) {
+        $baris = $po->map(function ($p) use ($dipesan, $diterima, $retur) {
             $pesan = (float) ($dipesan[$p->id] ?? 0);
-            $terima = (float) ($diterima[$p->id] ?? 0);
+            $terima = max((float) ($diterima[$p->id] ?? 0) - (float) ($retur[$p->id] ?? 0), 0);
             $telat = $p->estimasi_tiba && Carbon::parse($p->estimasi_tiba)->lt(today()) ? (int) Carbon::parse($p->estimasi_tiba)->diffInDays(today()) : 0;
 
             return [$p->nomor_po, $p->vendor, $p->bu, self::tgl($p->tanggal_po), self::tgl($p->estimasi_tiba), $telat, $pesan, $terima,
-                $pesan > 0 ? round($terima / $pesan * 100, 1) : 0, (float) $p->grand_total];
+                $pesan > 0 ? min(round($terima / $pesan * 100, 1), 100) : 0, (float) $p->grand_total];
         })->all();
 
         return [
@@ -172,6 +175,15 @@ class LaporanService
             ->when(trim((string) ($f['q'] ?? '')) !== '', fn ($w) => $w->where(fn ($x) => $x->where('pr.kode', 'like', '%' . trim($f['q']) . '%')->orWhere('pr.nama', 'like', '%' . trim($f['q']) . '%')))
             ->when($f['pemasok_id'] ?? null, fn ($w, $v) => $w->where('h.pemasok_id', $v))
             ->when($f['perusahaan_id'] ?? null, fn ($w, $v) => $w->where('h.perusahaan_id', $v));
+        $cabangFilter = $f['cabang_id'] ?? null;
+        $cabangIds = $f['cabang_ids'] ?? null;
+        if ($cabangFilter || $cabangIds !== null) {
+            $q->whereNotNull('h.pesanan_pembelian_id')->whereExists(function ($sub) use ($cabangFilter, $cabangIds) {
+                $sub->select(DB::raw(1))->from('pesanan_pembelian as p')->whereColumn('p.id', 'h.pesanan_pembelian_id')
+                    ->when($cabangFilter, fn ($w) => $w->where('p.cabang_id', $cabangFilter))
+                    ->when($cabangIds !== null, fn ($w) => $w->whereIn('p.cabang_id', $cabangIds));
+            });
+        }
         $this->rentang($q, 'h.tanggal', $f);
         $data = $q->orderBy('h.tanggal')->orderBy('h.id')->limit(5000)->get(['h.tanggal', 'pr.kode', 'pr.nama as barang', 's.nama as supplier', 'h.qty', 'h.satuan', 'h.harga', 'h.nomor_po', 'h.sumber']);
 
@@ -195,7 +207,9 @@ class LaporanService
     {
         $baris = DB::table('pemasok as s')->where('s.status', true)->orderBy('s.nama')->get(['s.id', 's.nama', 's.rating_manual', 's.rating_otomatis'])->map(function ($s) use ($f) {
             $po = DB::table('pesanan_pembelian as p')->where('p.pemasok_id', $s->id)->whereIn('p.status', self::PO_TERBIT)
-                ->when($f['perusahaan_id'] ?? null, fn ($w, $v) => $w->where('p.perusahaan_id', $v));
+                ->when($f['perusahaan_id'] ?? null, fn ($w, $v) => $w->where('p.perusahaan_id', $v))
+                ->when($f['cabang_id'] ?? null, fn ($w, $v) => $w->where('p.cabang_id', $v))
+                ->when(($f['cabang_ids'] ?? null) !== null, fn ($w) => $w->whereIn('p.cabang_id', $f['cabang_ids']));
             $this->rentang($po, 'p.tanggal_po', $f);
             $poRows = $po->get(['p.id', 'p.estimasi_tiba', 'p.grand_total']);
             if ($poRows->isEmpty()) {

@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Procurement;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\Cabang;
 use App\Models\Departemen;
 use App\Models\KategoriBudget;
 use App\Models\Lampiran;
@@ -146,7 +147,7 @@ class PurchaseRequestController extends Controller
             'audit' => $audit,
             'tugas' => $this->approval->tugasUntuk($pr, $request->user()),
             'milikSendiri' => $this->boleh($request, $pr),
-            'jalur' => $this->approval->jalur($pr->hitungTotalEstimasi(), $pr->perusahaan_id, $pr->kategori_budget_id, $pr->pembuat),
+            'jalur' => $this->approval->jalur($pr->totalEfektif(), $pr->perusahaan_id, $pr->kategori_budget_id, $pr->pembuat),
             'budget' => app(\App\Services\Procurement\BudgetService::class)->cekPr($pr),
         ]);
     }
@@ -409,6 +410,13 @@ class PurchaseRequestController extends Controller
         ]);
 
         $this->ensureCabangAccessible((int) $data['cabang_id']);
+        $cabang = Cabang::query()->find((int) $data['cabang_id']);
+        if (!$cabang || !$cabang->status) {
+            throw ValidationException::withMessages(['cabang_id' => ['Cabang yang dipilih tidak aktif.']]);
+        }
+        if ($cabang->perusahaan_id && (int) $data['perusahaan_id'] !== (int) $cabang->perusahaan_id) {
+            throw ValidationException::withMessages(['perusahaan_id' => ['Badan usaha harus sesuai dengan cabang yang dipilih.']]);
+        }
 
         // Barang master harus sesuai jenis PR (Supplies vs Stok Bahan / Inventory).
         $idMaster = array_values(array_filter($data['produk_id']));

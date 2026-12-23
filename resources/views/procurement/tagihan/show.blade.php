@@ -37,7 +37,7 @@
         <div class="pp-row"><b>{{ $b->nomor_pembayaran }}</b><b class="{{ $b->dibatalkan() ? 'text-decoration-line-through' : '' }}">{{ $rp($b->nominal) }}</b></div>
         <div class="pp-muted">{{ $b->tanggal_bayar?->format('d/m/Y') }} • {{ $b->metodePembayaran?->nama ?? '-' }}@if($b->referensi) • ref {{ $b->referensi }}@endif • oleh {{ $b->pembuat?->name }}</div>
         @if($b->dibatalkan())<div class="text-danger small">Dibatalkan: {{ $b->alasan_batal }}</div>
-        @elseif($kelola)
+        @elseif($kelola && !$faktur->dibatalkan())
           <form method="POST" action="{{ route('procurement.tagihan.batal-bayar', $b->id) }}" class="d-flex flex-wrap gap-2 mt-1" data-konfirmasi="Batalkan pembayaran ini?">
             @csrf<input class="form-control form-control-sm" style="flex:1 1 180px" name="alasan" placeholder="Alasan pembatalan" aria-label="Alasan pembatalan pembayaran {{ $b->nomor_pembayaran }}" required maxlength="500"><button class="pp-btn pp-danger" type="submit">Batalkan</button></form>
         @endif

@@ -192,6 +192,9 @@ class TagihanService
                 throw $this->galat('Pembayaran ini sudah dibatalkan.');
             }
             $faktur = FakturPembelian::query()->lockForUpdate()->findOrFail($bayar->faktur_pembelian_id);
+            if ($faktur->dibatalkan()) {
+                throw $this->galat('Faktur sudah dibatalkan; pembayarannya tidak bisa diubah.');
+            }
             $bayar->update(['dibatalkan_at' => now(), 'dibatalkan_oleh' => $user->id, 'alasan_batal' => $alasan]);
             $this->segarkan($faktur);
             AuditLog::catat($faktur, 'batal_bayar', ['pembayaran' => $bayar->nomor_pembayaran, 'nominal' => (float) $bayar->nominal], null, $alasan, $user);
@@ -222,6 +225,9 @@ class TagihanService
     /** Hitung ulang dibayar & status dari pembayaran yang masih berlaku. */
     public function segarkan(FakturPembelian $faktur): void
     {
+        if ($faktur->dibatalkan()) {
+            return;
+        }
         $dibayar = round((float) $faktur->pembayaran()->whereNull('dibatalkan_at')->sum('nominal'), 2);
         $status = $dibayar <= 0 ? 'DRAFT' : ($dibayar + 0.001 >= (float) $faktur->total ? 'PAID' : 'PARTIAL');
         $faktur->update(['dibayar' => $dibayar, 'status' => $status]);
