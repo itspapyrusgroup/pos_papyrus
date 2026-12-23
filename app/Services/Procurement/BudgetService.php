@@ -66,8 +66,12 @@ class BudgetService
             ->when($kecualiPoId, fn ($w) => $w->where('p.id', '!=', $kecualiPoId));
         $this->filterPeriode($q, 'p.tanggal_po', $periode);
 
-        return $q->groupBy('pr.kategori_budget_id')->selectRaw('COALESCE(pr.kategori_budget_id, 0) as kid, SUM(i.subtotal) as total')
-            ->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
+        // Nilai komitmen mengikuti grand_total PO (diskon header, PPN, ongkir, biaya lain)
+        // dialokasikan proporsional terhadap subtotal baris per kategori.
+        return $q->groupBy('pr.kategori_budget_id')->selectRaw(
+            'COALESCE(pr.kategori_budget_id, 0) as kid, '
+            . 'SUM(i.subtotal * CASE WHEN p.subtotal > 0 THEN p.grand_total / p.subtotal ELSE 1 END) as total'
+        )->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
     }
 
     /** Aktual (GR posted) per kategori, dinilai dengan harga PO setelah diskon baris. */
@@ -79,18 +83,22 @@ class BudgetService
             ->join('pesanan_pembelian as p', 'p.id', '=', 'i.pesanan_pembelian_id')
             ->leftJoin('permintaan_barang_item as pi', 'pi.id', '=', 'i.permintaan_barang_item_id')
             ->leftJoin('permintaan_barang as pr', 'pr.id', '=', 'pi.permintaan_barang_id')
-            ->where('h.status', '!=', 'CANCELLED')
+            ->where('h.status', 'POSTED')
             ->when($perusahaanId, fn ($w) => $w->where('p.perusahaan_id', $perusahaanId))
             ->when($cabangIds !== null, fn ($w) => $w->whereIn('h.cabang_id', $cabangIds));
         $this->filterPeriode($q, 'h.tanggal_penerimaan', $periode);
 
         return $q->groupBy('pr.kategori_budget_id')
-            ->selectRaw('COALESCE(pr.kategori_budget_id, 0) as kid, SUM(g.qty_terima * (i.subtotal / NULLIF(i.qty, 0))) as total')
-            ->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
+            ->selectRaw(
+                'COALESCE(pr.kategori_budget_id, 0) as kid, SUM((g.qty_terima - COALESCE((SELECT SUM(ri.qty) '
+                . 'FROM retur_pembelian_item ri JOIN retur_pembelian r2 ON r2.id = ri.retur_pembelian_id '
+                . 'WHERE ri.penerimaan_barang_item_id = g.id AND r2.dibatalkan_at IS NULL),0)) '
+                . '* (i.subtotal / NULLIF(i.qty, 0))) as total'
+            )->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
     }
 
-    /** Nilai PR yang masih berjalan (belum jadi komitmen PO): sisa qty × harga estimasi, per kategori. */
-    public function prTerbukaPerKategori(string $periode, ?int $perusahaanId = null, ?int $kecualiPrId = null): array
+    /** Nilai PR yang masih berjalan (belum jadi komitmen PO): sisa qty efektif × harga estimasi, per kategori. */
+    public function prTerbukaPerKategori(string $periode, ?int $perusahaanId = null, ?int $kecualiPrId = null, ?array $cabangIds = null): array
     {
         $q = DB::table('permintaan_barang_item as pi')
             ->join('permintaan_barang as pr', 'pr.id', '=', 'pi.permintaan_barang_id')
@@ -99,12 +107,15 @@ class BudgetService
                     ->orWhereIn('pr.status', [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO]);
             })
             ->when($perusahaanId, fn ($w) => $w->where('pr.perusahaan_id', $perusahaanId))
+            ->when($cabangIds !== null, fn ($w) => $w->whereIn('pr.cabang_id', $cabangIds))
             ->when($kecualiPrId, fn ($w) => $w->where('pr.id', '!=', $kecualiPrId));
         $this->filterPeriode($q, 'pr.tanggal_permintaan', $periode);
 
         return $q->groupBy('pr.kategori_budget_id')
-            ->selectRaw('COALESCE(pr.kategori_budget_id, 0) as kid, SUM(CASE WHEN pi.qty - COALESCE(pi.qty_po, 0) > 0 THEN (pi.qty - COALESCE(pi.qty_po, 0)) * COALESCE(pi.harga_estimasi, 0) ELSE 0 END) as total')
-            ->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
+            ->selectRaw(
+                'COALESCE(pr.kategori_budget_id, 0) as kid, SUM(CASE WHEN COALESCE(pi.qty_disetujui, pi.qty) - COALESCE(pi.qty_po, 0) > 0 '
+                . 'THEN (COALESCE(pi.qty_disetujui, pi.qty) - COALESCE(pi.qty_po, 0)) * COALESCE(pi.harga_estimasi, 0) ELSE 0 END) as total'
+            )->pluck('total', 'kid')->map(fn ($v) => (float) $v)->all();
     }
 
     /**
@@ -118,6 +129,13 @@ class BudgetService
         $aktual = $this->aktualPerKategori($periode, $perusahaanId, $cabangIds);
         $pagu = Budget::query()->where('periode', $periode)
             ->when($perusahaanId, fn ($q) => $q->where('perusahaan_id', $perusahaanId))
+            ->when(is_array($cabangIds), function ($q) use ($cabangIds) {
+                if (count($cabangIds) > 0) {
+                    $q->where(fn ($w) => $w->whereNull('cabang_id')->orWhereIn('cabang_id', $cabangIds));
+                } else {
+                    $q->whereNull('cabang_id');
+                }
+            })
             ->groupBy('kategori_budget_id')->selectRaw('kategori_budget_id, SUM(nominal) as total')->pluck('total', 'kategori_budget_id');
 
         $nama = DB::table('kategori_budget')->pluck('nama', 'id');
@@ -148,7 +166,7 @@ class BudgetService
     {
         return $this->cekRencana(
             $pr->perusahaan_id, (int) $pr->kategori_budget_id, $pr->cabang_id,
-            $nilai ?? (float) $pr->hitungTotalEstimasi(), $pr->tanggal_permintaan ?? now(), $pr->id
+            $nilai ?? (float) $pr->totalEfektif(), $pr->tanggal_permintaan ?? now(), $pr->id
         );
     }
 
@@ -160,8 +178,9 @@ class BudgetService
         if ($pagu === null) {
             return $this->hasil(null, 0.0, $nilai, $periode);
         }
-        $terpakai = ($this->komitmenPerKategori($periode, $perusahaanId)[$kategoriId] ?? 0)
-            + ($this->prTerbukaPerKategori($periode, $perusahaanId, $kecualiPrId)[$kategoriId] ?? 0);
+        $cabangIds = $cabangId ? [$cabangId] : null;
+        $terpakai = ($this->komitmenPerKategori($periode, $perusahaanId, $cabangIds)[$kategoriId] ?? 0)
+            + ($this->prTerbukaPerKategori($periode, $perusahaanId, $kecualiPrId, $cabangIds)[$kategoriId] ?? 0);
 
         return $this->hasil($pagu, (float) $terpakai, $nilai, $periode);
     }
@@ -169,7 +188,7 @@ class BudgetService
     /** Pengecekan PO saat diterbitkan: pagu − komitmen PO lain − nilai PO ini (per kategori baris PR). */
     public function cekPo(PesananPembelian $po): array
     {
-        $periode = self::periode(now());
+        $periode = self::periode($po->tanggal_po ?? now());
         $hasil = ['ada_pagu' => false, 'pagu' => null, 'terpakai' => 0.0, 'nilai' => 0.0, 'sisa' => null, 'lewat' => false, 'periode' => $periode, 'rincian' => []];
         if (!Budget::query()->where(['periode' => $periode, 'perusahaan_id' => $po->perusahaan_id])->exists()) {
             return $hasil;
@@ -180,9 +199,17 @@ class BudgetService
             ->where('i.pesanan_pembelian_id', $po->id)->groupBy('pr.kategori_budget_id')
             ->selectRaw('COALESCE(pr.kategori_budget_id, 0) as kid, SUM(i.subtotal) as total')->pluck('total', 'kid');
 
-        $komitmen = $this->komitmenPerKategori($periode, $po->perusahaan_id, null, $po->id);
+        $subtotalPo = (float) $perKategori->sum();
+        $grandPo = (float) $po->grand_total;
+        if ($grandPo <= 0 && $subtotalPo > 0) {
+            $grandPo = $subtotalPo;
+        }
+        $faktor = ($subtotalPo > 0 && $grandPo > 0) ? $grandPo / $subtotalPo : 1.0;
+        $cabangIds = $po->cabang_id ? [(int) $po->cabang_id] : null;
+        $komitmen = $this->komitmenPerKategori($periode, $po->perusahaan_id, $cabangIds, $po->id);
         foreach ($perKategori as $kid => $total) {
-            $baris = $this->hasil($this->pagu($periode, $po->perusahaan_id, (int) $kid, $po->cabang_id), (float) ($komitmen[$kid] ?? 0), (float) $total, $periode);
+            $nilai = round((float) $total * $faktor, 2);
+            $baris = $this->hasil($this->pagu($periode, $po->perusahaan_id, (int) $kid, $po->cabang_id), (float) ($komitmen[$kid] ?? 0), $nilai, $periode);
             if ($baris['ada_pagu']) {
                 $hasil['ada_pagu'] = true;
                 $hasil['rincian'][] = $baris + ['kategori_id' => (int) $kid];

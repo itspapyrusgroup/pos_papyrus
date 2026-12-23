@@ -25,7 +25,7 @@ class DistribusiController extends Controller
 
         $base = Distribusi::query()->with(['permintaanBarang', 'gudang', 'tujuan', 'items.produk.satuan']);
 
-        // Distribusi yang relevan untuk user: PR milik sendiri ATAU cabang tujuan yang bisa diakses.
+        // Distribusi yang relevan untuk user: PR milik sendiri, ditambah cabang tujuan yang boleh diakses.
         $scope = fn ($q) => $q->where(function ($w) use ($user, $cabangIds) {
             $w->whereHas('permintaanBarang', fn ($p) => $p->where('dibuat_oleh', $user->id));
             if (!empty($cabangIds)) {
@@ -93,6 +93,9 @@ class DistribusiController extends Controller
             'qty.*' => ['nullable', 'numeric', 'min:0'],
         ]);
         $this->ensureCabangAccessible((int) $data['gudang_id']);
+        if (!\App\Models\Cabang::query()->whereKey((int) $data['cabang_tujuan_id'])->where('status', true)->exists()) {
+            return back()->withInput()->with('error', 'Cabang tujuan tidak aktif.');
+        }
 
         $d = $this->svc->buat($permintaanBarang, (int) $data['gudang_id'], (int) $data['cabang_tujuan_id'], $data['qty'], $data['catatan'] ?? null, $request->user());
 
@@ -169,7 +172,7 @@ class DistribusiController extends Controller
         }
         $ids = $this->accessibleCabangIds();
 
-        return $d->permintaanBarang?->dibuat_oleh === $user->id
+        return (int) $d->permintaanBarang?->dibuat_oleh === (int) $user->id
             || $user->hasPermission('procurement.distribusi.manage')
             || ($ids !== [] && in_array($d->cabang_tujuan_id, $ids, true));
     }

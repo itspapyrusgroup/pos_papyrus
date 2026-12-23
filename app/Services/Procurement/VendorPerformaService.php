@@ -20,6 +20,8 @@ class VendorPerformaService
             ->get(['g.id', 'g.tanggal_penerimaan', 'p.estimasi_tiba']);
 
         if ($gr->isEmpty()) {
+            $pemasok->update(['rating_otomatis' => null]);
+
             return null;
         }
 

@@ -32,8 +32,13 @@ class StokMonitorService
             ->selectSub(
                 "SELECT COALESCE((SELECT SUM(i.qty) FROM pesanan_pembelian_item i JOIN pesanan_pembelian p ON p.id = i.pesanan_pembelian_id "
                 . "WHERE i.produk_id = produk.id AND p.cabang_id = {$cabangId} AND p.status IN ({$po})),0) "
-                . "- COALESCE((SELECT SUM(pi.qty_terima) FROM penerimaan_barang_item pi JOIN pesanan_pembelian_item i2 ON i2.id = pi.pesanan_pembelian_item_id "
-                . "JOIN pesanan_pembelian p2 ON p2.id = i2.pesanan_pembelian_id WHERE i2.produk_id = produk.id AND p2.cabang_id = {$cabangId} AND p2.status IN ({$po})),0)",
+                . "- COALESCE((SELECT SUM(pi.qty_terima) FROM penerimaan_barang_item pi JOIN penerimaan_barang g ON g.id = pi.penerimaan_barang_id "
+                . "JOIN pesanan_pembelian_item i2 ON i2.id = pi.pesanan_pembelian_item_id JOIN pesanan_pembelian p2 ON p2.id = i2.pesanan_pembelian_id "
+                . "WHERE i2.produk_id = produk.id AND p2.cabang_id = {$cabangId} AND p2.status IN ({$po}) AND g.status = 'POSTED'),0) "
+                . "+ COALESCE((SELECT SUM(ri.qty) FROM retur_pembelian_item ri JOIN retur_pembelian r ON r.id = ri.retur_pembelian_id "
+                . "JOIN penerimaan_barang_item gi ON gi.id = ri.penerimaan_barang_item_id JOIN pesanan_pembelian_item i3 ON i3.id = gi.pesanan_pembelian_item_id "
+                . "JOIN pesanan_pembelian p3 ON p3.id = i3.pesanan_pembelian_id WHERE i3.produk_id = produk.id AND p3.cabang_id = {$cabangId} "
+                . "AND p3.status IN ({$po}) AND r.dibatalkan_at IS NULL),0)",
                 'dalam_pesanan'
             )
             ->selectSub(

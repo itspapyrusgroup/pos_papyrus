@@ -23,15 +23,17 @@ class BudgetController extends Controller
         $periode = $this->periode($request);
         $perusahaanId = $request->integer('perusahaan_id') ?: null;
 
+        $cabangIds = $this->hasCabangRestriction() ? $this->accessibleCabangIds() : null;
         $baris = Budget::query()->with(['perusahaan', 'kategori', 'cabang'])->where('periode', $periode)
             ->when($perusahaanId, fn ($q) => $q->where('perusahaan_id', $perusahaanId))
+            ->when($cabangIds !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('cabang_id')->orWhereIn('cabang_id', $cabangIds)))
             ->orderBy('perusahaan_id')->orderBy('kategori_budget_id')->get();
 
         return view('procurement.budget.index', [
             'periode' => $periode,
             'perusahaanId' => $perusahaanId,
             'baris' => $baris,
-            'ringkasan' => $this->budget->ringkasan($periode, $perusahaanId),
+            'ringkasan' => $this->budget->ringkasan($periode, $perusahaanId, $cabangIds),
             'perusahaan' => Perusahaan::query()->orderBy('nama')->get(['id', 'kode', 'nama']),
             'kategori' => KategoriBudget::query()->where('status', true)->orderBy('nama')->get(['id', 'nama']),
             'cabang' => Cabang::query()->where('status', true)->orderBy('nama')->get(['id', 'nama']),
@@ -43,6 +45,7 @@ class BudgetController extends Controller
     public function store(Request $request)
     {
         $data = $this->validasi($request);
+        $this->ensureCabangAccessible($data['cabang_id'] ? (int) $data['cabang_id'] : null);
         $ada = Budget::query()->where(array_diff_key($data, ['nominal' => 1, 'catatan' => 1]))->when(!$data['cabang_id'], fn ($q) => $q->whereNull('cabang_id'))->first();
         if ($ada) {
             throw ValidationException::withMessages(['nominal' => 'Pagu untuk kombinasi ini sudah ada. Ubah barisnya saja.']);
@@ -55,6 +58,7 @@ class BudgetController extends Controller
 
     public function update(Request $request, Budget $budget)
     {
+        $this->ensureCabangAccessible($budget->cabang_id ? (int) $budget->cabang_id : null);
         $data = $request->validate(['nominal' => ['required', 'numeric', 'min:0', 'max:99999999999999'], 'catatan' => ['nullable', 'string', 'max:255']]);
         $sebelum = $budget->only(['nominal', 'catatan']);
         $budget->update($data);
@@ -65,6 +69,7 @@ class BudgetController extends Controller
 
     public function destroy(Request $request, Budget $budget)
     {
+        $this->ensureCabangAccessible($budget->cabang_id ? (int) $budget->cabang_id : null);
         AuditLog::catat($budget, 'hapus', $budget->only(['periode', 'perusahaan_id', 'kategori_budget_id', 'nominal']), null, null, $request->user());
         $budget->delete();
 
@@ -75,8 +80,11 @@ class BudgetController extends Controller
     public function salin(Request $request)
     {
         $data = $request->validate(['dari' => ['required', 'date_format:Y-m'], 'ke' => ['required', 'date_format:Y-m', 'different:dari']]);
+        $cabangIds = $this->hasCabangRestriction() ? $this->accessibleCabangIds() : null;
         $jumlah = 0;
-        foreach (Budget::query()->where('periode', $data['dari'])->get() as $b) {
+        foreach (Budget::query()->where('periode', $data['dari'])
+            ->when($cabangIds !== null, fn ($q) => $q->where(fn ($w) => $w->whereNull('cabang_id')->orWhereIn('cabang_id', $cabangIds)))
+            ->get() as $b) {
             $sudah = Budget::query()->where(['periode' => $data['ke'], 'perusahaan_id' => $b->perusahaan_id, 'kategori_budget_id' => $b->kategori_budget_id])
                 ->when($b->cabang_id, fn ($q) => $q->where('cabang_id', $b->cabang_id), fn ($q) => $q->whereNull('cabang_id'))->exists();
             if (!$sudah) {

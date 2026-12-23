@@ -131,6 +131,8 @@ class DistribusiService
             }
 
             $mutasi = $this->perluMutasi($d);
+            $itemIds = $d->items->pluck('permintaan_barang_item_id')->filter()->unique()->all();
+            $itemPrs = $itemIds ? PermintaanBarangItem::query()->whereIn('id', $itemIds)->lockForUpdate()->get()->keyBy('id') : collect();
             foreach ($d->items as $it) {
                 $in = $konfirmasi[$it->id] ?? null;
                 if ($in === null || $in['qty_diterima'] === '' || $in['qty_diterima'] === null) {
@@ -156,7 +158,8 @@ class DistribusiService
                     }
                 }
                 if ($it->permintaan_barang_item_id && $terima > 0) {
-                    PermintaanBarangItem::query()->whereKey($it->permintaan_barang_item_id)->increment('qty_didistribusi', $terima);
+                    ($itemPrs->get($it->permintaan_barang_item_id) ?? PermintaanBarangItem::query()->lockForUpdate()->find($it->permintaan_barang_item_id))
+                        ?->increment('qty_didistribusi', $terima);
                 }
             }
 

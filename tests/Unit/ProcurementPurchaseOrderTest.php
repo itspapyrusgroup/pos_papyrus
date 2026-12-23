@@ -30,7 +30,7 @@ class ProcurementPurchaseOrderTest extends TestCase
         }
 
         foreach (['notifications', 'audit_log', 'nomor_dokumen', 'harga_supplier_history', 'penerimaan_barang', 'pesanan_pembelian_item',
-                     'pesanan_pembelian', 'permintaan_barang_item', 'permintaan_barang', 'produk', 'satuan', 'pemasok', 'cabang', 'perusahaan', 'users', 'roles'] as $t) {
+                     'pesanan_pembelian', 'permintaan_barang_item', 'permintaan_barang', 'produk', 'satuan', 'pemasok', 'cabang_user', 'cabang', 'perusahaan', 'users', 'roles'] as $t) {
             Schema::dropIfExists($t);
         }
 
@@ -49,6 +49,9 @@ class ProcurementPurchaseOrderTest extends TestCase
             $t->string('no_hp')->nullable(); $t->boolean('status')->default(true); $t->timestamps();
         });
         Schema::create('cabang', fn ($t) => [$t->id(), $t->unsignedBigInteger('perusahaan_id')->nullable(), $t->string('nama'), $t->timestamps()]);
+        Schema::create('cabang_user', function ($t) {
+            $t->id(); $t->unsignedBigInteger('cabang_id'); $t->unsignedBigInteger('user_id'); $t->timestamps();
+        });
         Schema::create('satuan', fn ($t) => [$t->id(), $t->string('nama'), $t->timestamps()]);
         Schema::create('produk', function ($t) {
             $t->id(); $t->string('kode'); $t->string('nama'); $t->unsignedBigInteger('satuan_id')->nullable(); $t->timestamps();
@@ -59,7 +62,7 @@ class ProcurementPurchaseOrderTest extends TestCase
         });
         Schema::create('permintaan_barang', function ($t) {
             $t->id(); $t->string('nomor_permintaan'); $t->unsignedBigInteger('cabang_id'); $t->unsignedBigInteger('perusahaan_id')->nullable();
-            $t->date('tanggal_permintaan'); $t->string('status')->default('DRAFT'); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
+            $t->unsignedBigInteger('kategori_budget_id')->nullable(); $t->date('tanggal_permintaan'); $t->string('status')->default('DRAFT'); $t->unsignedBigInteger('dibuat_oleh')->nullable(); $t->timestamps();
         });
         Schema::create('permintaan_barang_item', function ($t) {
             $t->id(); $t->unsignedBigInteger('permintaan_barang_id'); $t->unsignedBigInteger('produk_id')->nullable(); $t->boolean('is_item_baru')->default(false);
@@ -345,4 +348,30 @@ class ProcurementPurchaseOrderTest extends TestCase
         $po->update(['nama_toko' => 'Toko Kertas Jaya']);
         $this->assertSame(PesananPembelian::DITERBITKAN, $this->svc->terbitkan($po, $this->user)->status);
     }
+
+    public function test_tanggal_po_draft_dipertahankan_saat_terbit(): void
+    {
+        $bu = $this->bu('C001');
+        $cab = $this->cabang($bu);
+        $produk = $this->produk('X');
+        $v = $this->vendor('V');
+        [, [$item]] = $this->pr($cab, $bu, [$produk => 10]);
+        $po = $this->svc->buatDraft([['item_id' => $item->id, 'qty' => 10, 'pemasok_id' => $v, 'harga' => 1000]], $cab, $this->user)->first();
+        $baris = $po->items->first();
+        $tgl = today()->subDays(5)->toDateString();
+        $po = $this->svc->simpanDraft($po, ['tanggal_po' => $tgl, 'estimasi_tiba' => today()->subDays(1)->toDateString()], [$baris->id => ['qty' => 10, 'harga' => 1000, 'diskon' => 0]], $this->user);
+        $po = $this->svc->terbitkan($po, $this->user);
+
+        $this->assertSame($tgl, $po->tanggal_po->toDateString());
+        $this->assertSame($tgl, HargaSupplierHistory::query()->where('pesanan_pembelian_id', $po->id)->firstOrFail()->tanggal->toDateString());
+    }
+
+    public function test_pr_disetujui_tanpa_po_bisa_dibatalkan(): void
+    {
+        $bu = $this->bu('C001');
+        $cab = $this->cabang($bu);
+        [$pr] = $this->pr($cab, $bu, [$this->produk('X') => 1]);
+        $this->assertTrue($pr->fresh()->bisaDibatalkan());
+    }
 }
+

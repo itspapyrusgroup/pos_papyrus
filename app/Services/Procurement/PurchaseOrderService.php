@@ -99,6 +99,9 @@ class PurchaseOrderService
                 if (!in_array($pr->status, [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO], true)) {
                     throw $this->galat("{$pr->nomor_permintaan} belum disetujui atau sudah selesai di-PO.");
                 }
+                if (!$this->bolehAksesCabang($user, (int) $pr->cabang_id)) {
+                    throw $this->galat("Anda tidak memiliki akses ke cabang PR {$pr->nomor_permintaan}.");
+                }
                 if (!$item->produk_id) {
                     throw $this->galat("“{$item->namaTampil()}” belum ditautkan ke master barang. Tautkan dulu sebelum membuat PO.");
                 }
@@ -243,9 +246,12 @@ class PurchaseOrderService
                 }
                 $item = PermintaanBarangItem::query()->lockForUpdate()->find($baris_po->permintaan_barang_item_id);
                 $qtyBaru = round((float) $input['qty'], 2);
+                if ($qtyBaru < 0) {
+                    throw $this->galat('Qty baris PO tidak boleh negatif.');
+                }
                 $prIds[] = $item?->permintaan_barang_id;
 
-                if ($qtyBaru <= 0) {
+                if ($qtyBaru == 0) {
                     $item?->decrement('qty_po', (float) $baris_po->qty);
                     $baris_po->delete();
                     continue;
@@ -303,6 +309,12 @@ class PurchaseOrderService
             if (!$po->perusahaan_id) {
                 throw $this->galat('PO belum memiliki badan usaha.');
             }
+            if (!$po->tanggal_po) {
+                $po->tanggal_po = now()->toDateString();
+            }
+            if ($po->estimasi_tiba && $po->estimasi_tiba->lt($po->tanggal_po)) {
+                throw $this->galat('Estimasi tiba tidak boleh sebelum tanggal PO.');
+            }
 
             $this->budget->tegakkan($this->budget->cekPo($po), $po, 'PO ' . $po->nomor_po, $user);
 
@@ -310,7 +322,6 @@ class PurchaseOrderService
                 'status' => PesananPembelian::DITERBITKAN,
                 'diterbitkan_at' => now(),
                 'diterbitkan_oleh' => $user->id,
-                'tanggal_po' => now()->toDateString(),
             ]);
 
             foreach ($po->items as $baris) {
@@ -450,6 +461,16 @@ class PurchaseOrderService
         foreach (User::query()->whereIn('id', $pemohon)->get() as $user) {
             $user->notify(new ProcurementNotification($judul, $pesan, route('procurement.po.show', $po->id), $po->id));
         }
+    }
+
+    private function bolehAksesCabang(User $user, int $cabangId): bool
+    {
+        if ($user->isSuperAdmin() || $user->hasPermission('procurement.pr.read_all')) {
+            return true;
+        }
+        $ids = $user->cabang()->pluck('cabang.id')->map(fn ($id) => (int) $id)->all();
+
+        return empty($ids) || in_array($cabangId, $ids, true);
     }
 
     private function galat(string $pesan): ValidationException
