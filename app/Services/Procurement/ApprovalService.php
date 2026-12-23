@@ -316,6 +316,40 @@ class ApprovalService
             ->values();
     }
 
+    /** Jumlah PR yang menunggu tindakan user — tanpa memuat relasi (untuk badge navigasi). */
+    public function inboxCount(User $user): int
+    {
+        if (!$user->hasPermission('procurement.approval.approve')) {
+            return 0;
+        }
+
+        $query = PermintaanBarang::query()
+            ->where('status', 'like', PermintaanBarang::STATUS_MENUNGGU_PREFIX . '%')
+            ->whereExists(function ($sub) use ($user) {
+                $sub->select(DB::raw(1))->from('approval')
+                    ->whereColumn('approval.dokumen_id', 'permintaan_barang.id')
+                    ->where('approval.dokumen_type', self::TIPE)
+                    ->whereColumn('approval.siklus', 'permintaan_barang.siklus_approval')
+                    ->where('approval.status', Approval::MENUNGGU);
+                if (!$user->isSuperAdmin()) {
+                    $sub->where(function ($w) use ($user) {
+                        $w->where('approval.approver_user_id', $user->id)
+                            ->orWhere(fn ($b) => $b->whereNull('approval.approver_user_id')->where('approval.role_id', $user->role_id));
+                    });
+                }
+            });
+
+        if (!$user->isSuperAdmin()) {
+            $query->where('dibuat_oleh', '!=', $user->id);
+            $cabangIds = $user->cabang()->pluck('cabang.id')->map(fn ($id) => (int) $id)->all();
+            if (!empty($cabangIds)) {
+                $query->whereIn('cabang_id', $cabangIds);
+            }
+        }
+
+        return $query->count();
+    }
+
     public function bolehMengerjakan(Approval $approval, PermintaanBarang $pr, User $user): bool
     {
         if ($user->isSuperAdmin()) {

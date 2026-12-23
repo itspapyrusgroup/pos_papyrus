@@ -166,7 +166,7 @@ class PurchaseRequestController extends Controller
         $this->pastikanPengaju($request);
         $pr = $this->muatLihat($permintaanBarang);
         $this->pastikanBisaDiedit($request, $pr);
-        $data = $this->validasi($request);
+        $data = $this->validasi($request, $pr);
 
         DB::transaction(function () use ($pr, $data, $request) {
             $sebelum = ['total' => (float) $pr->total_estimasi, 'item' => $pr->items()->count()];
@@ -368,15 +368,21 @@ class PurchaseRequestController extends Controller
         ];
     }
 
-    private function validasi(Request $request): array
+    private function validasi(Request $request, ?PermintaanBarang $pr = null): array
     {
+        // Draft lama boleh mempertahankan tanggal kebutuhan yang sudah lewat;
+        // tanggal baru tetap harus hari ini atau sesudahnya.
+        $minTanggal = $pr && $pr->tanggal_dibutuhkan && $pr->tanggal_dibutuhkan->lt(today())
+            ? $pr->tanggal_dibutuhkan->toDateString()
+            : today()->toDateString();
+
         $data = $request->validate([
             'cabang_id' => ['required', 'exists:cabang,id'],
             'perusahaan_id' => ['required', 'exists:perusahaan,id'],
             'departemen_id' => ['required', 'exists:departemen,id'],
             'kategori_budget_id' => ['required', 'exists:kategori_budget,id'],
             'jenis_barang' => ['required', 'in:' . implode(',', array_keys(PermintaanBarang::JENIS_BARANG))],
-            'tanggal_dibutuhkan' => ['nullable', 'date', 'after_or_equal:today'],
+            'tanggal_dibutuhkan' => ['nullable', 'date', 'after_or_equal:' . $minTanggal],
             'prioritas' => ['required', 'in:NORMAL,URGENT,KRITIS'],
             'catatan' => ['nullable', 'string', 'max:2000'],
             'produk_id' => ['required', 'array', 'min:1'],

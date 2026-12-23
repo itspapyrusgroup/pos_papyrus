@@ -50,8 +50,8 @@
     <div class="mb-5 pb-4"><button type="button" class="pp-btn pp-danger" data-bs-toggle="modal" data-bs-target="#modalBatalGr"><i class="bi bi-x-circle"></i> Batalkan GR</button></div>
     <div class="modal fade" id="modalBatalGr" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="POST" action="{{ route('procurement.gr.batalkan', $gr->id) }}">
       @csrf
-      <div class="modal-header"><h5 class="modal-title">Batalkan GR</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body"><label class="form-label">Alasan *</label><textarea name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>
+      <div class="modal-header"><h5 class="modal-title">Batalkan GR</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body"><label class="form-label" for="alasanBatalGr">Alasan *</label><textarea id="alasanBatalGr" name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>
         <div class="pp-muted mt-2">Stok dikurangi kembali lewat mutasi balik. Gagal bila stok sudah terpakai atau terdistribusi.</div></div>
       <div class="modal-footer"><button type="submit" class="pp-btn pp-danger">Batalkan GR</button></div>
     </form></div></div>

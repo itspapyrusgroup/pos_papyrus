@@ -31,13 +31,13 @@
         @if($i->catatan && !$bolehKonfirmasi)<div class="pp-muted">{{ $i->catatan }}</div>@endif
         @if($bolehKonfirmasi)
           <div class="row g-2 mt-1">
-            <div class="col-5 col-md-3"><label class="form-label">Qty diterima</label><input class="form-control" type="number" inputmode="decimal" step="any" min="0" max="{{ $i->qty_kirim }}" name="item[{{ $i->id }}][qty_diterima]" value="{{ old("item.{$i->id}.qty_diterima", $n($i->qty_kirim)) }}" required></div>
-            <div class="col-7 col-md-9"><label class="form-label">Catatan <span class="pp-muted">(wajib bila kurang/rusak)</span></label><input class="form-control" name="item[{{ $i->id }}][catatan]" maxlength="500"></div>
+            <div class="col-5 col-md-3"><label class="form-label" for="qtyDst{{ $i->id }}">Qty diterima</label><input class="form-control" id="qtyDst{{ $i->id }}" type="number" inputmode="decimal" step="any" min="0" max="{{ $i->qty_kirim }}" name="item[{{ $i->id }}][qty_diterima]" value="{{ old("item.{$i->id}.qty_diterima", $n($i->qty_kirim)) }}" required></div>
+            <div class="col-7 col-md-9"><label class="form-label" for="catatanDst{{ $i->id }}">Catatan <span class="pp-muted">(wajib bila kurang/rusak)</span></label><input class="form-control" id="catatanDst{{ $i->id }}" name="item[{{ $i->id }}][catatan]" maxlength="500"></div>
           </div>
         @endif
       </div>
     @endforeach
-    @if($bolehKonfirmasi)<label class="form-label mt-2">Catatan umum</label><textarea class="form-control" name="catatan" rows="1"></textarea>@endif
+    @if($bolehKonfirmasi)<label class="form-label mt-2" for="catatanUmumDst">Catatan umum</label><textarea class="form-control" id="catatanUmumDst" name="catatan" rows="1"></textarea>@endif
   </div>
   @if($bolehKonfirmasi)
     <div class="pp-sticky-actions"><button type="submit" class="pp-btn pp-ok">Konfirmasi Barang Diterima</button></div><div class="mb-5 pb-4"></div></form>
@@ -54,8 +54,8 @@
       <button type="button" class="pp-btn pp-danger" data-bs-toggle="modal" data-bs-target="#modalBatalDst"><i class="bi bi-x-circle"></i> Batalkan</button>
     </div>
     <div class="modal fade" id="modalBatalDst" tabindex="-1"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" method="POST" action="{{ route('procurement.distribusi.batalkan', $d->id) }}">@csrf
-      <div class="modal-header"><h5 class="modal-title">Batalkan Distribusi</h5><button type="button" class="btn-close" data-bs-dismiss="modal"></button></div>
-      <div class="modal-body"><label class="form-label">Alasan *</label><textarea name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>@if($d->status === D::DIKIRIM)<div class="pp-muted mt-2">Stok dikembalikan ke gudang asal.</div>@endif</div>
+      <div class="modal-header"><h5 class="modal-title">Batalkan Distribusi</h5><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button></div>
+      <div class="modal-body"><label class="form-label" for="alasanBatalDst">Alasan *</label><textarea id="alasanBatalDst" name="alasan" class="form-control" rows="3" required maxlength="500"></textarea>@if($d->status === D::DIKIRIM)<div class="pp-muted mt-2">Stok dikembalikan ke gudang asal.</div>@endif</div>
       <div class="modal-footer"><button type="submit" class="pp-btn pp-danger">Batalkan</button></div></form></div></div>
   @endif
 @endsection

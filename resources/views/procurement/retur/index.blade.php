@@ -20,7 +20,7 @@
 
   <div class="pp-card">
     <h2>Riwayat Retur</h2>
-    <form class="row g-2 mb-3" method="GET"><div class="col-9"><input class="form-control" name="q" value="{{ request('q') }}" placeholder="Cari no. retur / vendor"></div><div class="col-3"><button class="pp-btn pp-block" type="submit">Cari</button></div></form>
+    <form class="row g-2 mb-3" method="GET"><div class="col-9"><input class="form-control" name="q" value="{{ request('q') }}" placeholder="Cari no. retur / vendor" aria-label="Cari no. retur atau vendor"></div><div class="col-3"><button class="pp-btn pp-block" type="submit">Cari</button></div></form>
     @forelse($retur as $r)
       <a class="pp-list-item" href="{{ route('procurement.retur.show', $r->id) }}">
         <div class="pp-row"><span class="pp-no">{{ $r->nomor_retur }}</span><span class="pp-status {{ $r->dibatalkan() ? 'pp-status-gagal' : 'pp-status-sukses' }}">{{ $r->dibatalkan() ? 'Dibatalkan' : 'Diposting' }}</span></div>

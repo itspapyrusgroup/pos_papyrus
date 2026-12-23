@@ -20,8 +20,8 @@
         @foreach($chips as $k => $l)<a class="pp-chip {{ (string) request('status') === (string) $k ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['status' => $k ?: null, 'page' => null]) }}">{{ $l }}</a>@endforeach
         <a class="pp-chip {{ request()->boolean('terlambat') ? 'active' : '' }}" href="{{ request()->fullUrlWithQuery(['terlambat' => request()->boolean('terlambat') ? null : 1, 'page' => null]) }}">Terlambat</a>
       </div>
-      <div class="d-flex gap-2"><input type="search" name="q" value="{{ request('q') }}" class="form-control" style="border-radius:12px;min-width:220px" placeholder="Cari no. PO / vendor">
-        @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif<button class="pp-btn" type="submit"><i class="bi bi-search"></i></button></div>
+      <div class="d-flex gap-2"><input type="search" name="q" value="{{ request('q') }}" class="form-control" style="border-radius:12px;min-width:220px" placeholder="Cari no. PO / vendor" aria-label="Cari no. PO atau vendor">
+        @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif<button class="pp-btn" type="submit" aria-label="Cari PO"><i class="bi bi-search"></i></button></div>
     </div>
     <div class="pp-muted mt-2">Tip: PO dibuat dari PR yang berstatus <b>Disetujui</b>.</div>
   </form>

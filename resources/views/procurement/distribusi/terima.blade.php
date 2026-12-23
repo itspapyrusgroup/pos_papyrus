@@ -37,7 +37,8 @@
               <span class="flex-grow-1">{{ $i->produk?->nama ?? '-' }}</span>
               <div style="width:110px">
                 <input type="number" name="item[{{ $i->id }}][qty_diterima]" class="form-control form-control-sm text-end"
-                       step="any" min="0" max="{{ $n($i->qty_kirim) }}"
+                       step="any" min="0" max="{{ $n($i->qty_kirim) }}" inputmode="decimal"
+                       aria-label="Qty diterima {{ $i->produk?->nama ?? 'barang' }}"
                        value="{{ $n($i->qty_kirim) }}" placeholder="Qty">
               </div>
               <span class="pp-muted small text-nowrap">/ {{ $n($i->qty_kirim) }} {{ $i->produk?->satuan?->nama }}</span>
@@ -45,7 +46,7 @@
           @endforeach
         </div>
         <div class="mb-3">
-          <input type="text" name="catatan" class="form-control form-control-sm"
+          <input type="text" name="catatan" class="form-control form-control-sm" aria-label="Catatan penerimaan"
                  placeholder="Catatan (opsional, isi jika ada barang kurang/rusak)" maxlength="500">
         </div>
         <button type="submit" class="pp-btn pp-ok w-100">

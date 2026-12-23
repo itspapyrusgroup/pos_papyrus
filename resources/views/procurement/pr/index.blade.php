@@ -22,14 +22,14 @@
         @endforeach
       </div>
       <div class="d-flex gap-2 flex-grow-1 justify-content-end" style="min-width:260px">
-        <input type="search" name="q" value="{{ request('q') }}" class="form-control" style="max-width:320px;border-radius:12px" placeholder="Cari nomor PR / catatan">
+        <input type="search" name="q" value="{{ request('q') }}" class="form-control" style="max-width:320px;border-radius:12px" placeholder="Cari nomor PR / catatan" aria-label="Cari nomor PR atau catatan">
         @if(request('status'))<input type="hidden" name="status" value="{{ request('status') }}">@endif
-        <select name="jenis" class="form-select" style="max-width:200px" onchange="this.form.submit()"><option value="">Semua jenis</option>@foreach(PR::JENIS_BARANG as $k => $l)<option value="{{ $k }}" @selected(request('jenis') === $k)>{{ $l }}</option>@endforeach</select>
-        <select name="cabang_id" class="form-select" style="max-width:180px" onchange="this.form.submit()">
+        <select name="jenis" class="form-select" style="max-width:200px" onchange="this.form.submit()" aria-label="Jenis barang"><option value="">Semua jenis</option>@foreach(PR::JENIS_BARANG as $k => $l)<option value="{{ $k }}" @selected(request('jenis') === $k)>{{ $l }}</option>@endforeach</select>
+        <select name="cabang_id" class="form-select" style="max-width:180px" onchange="this.form.submit()" aria-label="Cabang">
           <option value="">Semua cabang</option>
           @foreach($cabangList as $c)<option value="{{ $c->id }}" @selected((int) request('cabang_id') === $c->id)>{{ $c->nama }}</option>@endforeach
         </select>
-        <button class="pp-btn" type="submit"><i class="bi bi-search"></i></button>
+        <button class="pp-btn" type="submit" aria-label="Cari PR"><i class="bi bi-search"></i></button>
       </div>
     </div>
   </form>
@@ -65,7 +65,7 @@
           @endforeach
         </div>
         <div>
-          @if($tgs)<a class="pp-btn pp-amber" href="{{ route('procurement.pr.show', $pr->id) }}">Review &amp; Approve (Lv.{{ $tgs->level }})</a>
+          @if($tgs)<a class="pp-btn pp-amber" href="{{ route('procurement.pr.show', $pr->id) }}">Tinjau &amp; Setujui (Lv.{{ $tgs->level }})</a>
           @else<a class="pp-btn pp-ghost" href="{{ route('procurement.pr.show', $pr->id) }}">Detail</a>@endif
         </div>
       </div>

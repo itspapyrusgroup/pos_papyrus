@@ -4,6 +4,12 @@
   var $list = $('#itemList');
   var tpl = document.getElementById('itemTpl').innerHTML;
   var timer = null;
+  var select2Id = {
+    noResults: function () { return 'Barang tidak ditemukan'; },
+    searching: function () { return 'Mencari…'; },
+    inputTooShort: function () { return 'Ketik untuk mencari…'; },
+    loadingMore: function () { return 'Memuat lagi…'; }
+  };
 
   function rupiah(n) { return 'Rp ' + Math.round(n || 0).toLocaleString('id-ID'); }
 
@@ -12,6 +18,7 @@
     $sel.select2({
       placeholder: 'Cari kode / nama barang',
       allowClear: true,
+      language: select2Id,
       ajax: {
         url: cfg.produkUrl, dataType: 'json', delay: 250,
         data: function (p) { return { q: p.term || '', kelompok: $('input[name=jenis_barang]:checked').val() || '' }; },
@@ -66,7 +73,15 @@
   }
 
   function nomori() {
-    $list.children('.pp-item').each(function (i) { $(this).find('.js-no').text(i + 1); });
+    var $rows = $list.children('.pp-item');
+    var tinggalSatu = $rows.length <= 1;
+    $rows.each(function (i) {
+      $(this).find('.js-no').text(i + 1);
+      var $hapus = $(this).find('.js-hapus');
+      $hapus.prop('disabled', tinggalSatu)
+        .attr('aria-label', tinggalSatu ? 'Minimal harus ada satu barang' : 'Hapus baris')
+        .attr('title', tinggalSatu ? 'Minimal harus ada satu barang' : 'Hapus baris');
+    });
   }
 
   function recalc() {
@@ -103,6 +118,9 @@
     }).done(function (d) {
       tampilBudget(d.budget);
       $('#jalurApproval').html('<b>Alur Persetujuan Otomatis:</b> ' + $('<div>').text(d.ringkas).html());
+    }).fail(function () {
+      $('#budgetCek').hide().empty();
+      $('#jalurApproval').html('<span class="text-danger">Gagal memuat alur persetujuan. Muat ulang halaman untuk mencoba lagi.</span>');
     });
   }
 
@@ -119,18 +137,27 @@
   // Mengganti jenis (Supplies / Stok Bahan) mengosongkan barang master yang sudah dipilih, karena daftar barangnya berbeda.
   var jenisSekarang = $('input[name=jenis_barang]:checked').val();
   $('input[name=jenis_barang]').on('change', function () {
-    var terisi = $list.find('.js-produk').filter(function () { return $(this).val(); });
-    if (terisi.length && !window.confirm('Mengganti jenis akan mengosongkan ' + terisi.length + ' barang yang sudah dipilih. Lanjutkan?')) {
-      $('input[name=jenis_barang][value=' + jenisSekarang + ']').prop('checked', true);
-      return;
+    var jenisBaru = this.value;
+    var $terisi = $list.find('.js-produk').filter(function () { return $(this).val(); });
+    function terapkan() {
+      jenisSekarang = jenisBaru;
+      $terisi.each(function () {
+        var $r = $(this).closest('.pp-item');
+        $(this).val(null).trigger('change');
+        $r.find('.js-satuan-text').text('-'); $r.find('.js-satuan').val('');
+      });
+      $('#supplierPilih').val('').trigger('change');
+      recalc();
     }
-    jenisSekarang = this.value;
-    terisi.each(function () {
-      var $r = $(this).closest('.pp-item');
-      $(this).val(null).trigger('change');
-      $r.find('.js-satuan-text').text('-'); $r.find('.js-satuan').val('');
+    if ($terisi.length === 0) { terapkan(); return; }
+    Swal.fire({
+      title: 'Ganti jenis barang?',
+      text: 'Barang yang sudah dipilih (' + $terisi.length + ') akan dikosongkan.',
+      icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, ganti', cancelButtonText: 'Batal', confirmButtonColor: '#059669'
+    }).then(function (r) {
+      if (r.isConfirmed) { terapkan(); }
+      else { $('input[name=jenis_barang][value="' + jenisSekarang + '"]').prop('checked', true); }
     });
-    recalc();
   });
 
   // Badan usaha mengikuti cabang yang dipilih (masih bisa diubah manual).
@@ -221,11 +248,28 @@
     recalc();
   });
 
-  // Reset panel supplier saat jenis barang berubah.
-  $('input[name=jenis_barang]').on('change.supplier', function () {
-    $('#supplierPilih').val('').trigger('change');
-  });
+  // Reset panel supplier saat jenis barang berubah sudah ditangani di handler jenis_barang.
   // ─────────────────────────────────────────────────────────────────────────
+
+  // Konfirmasi sebelum mengajukan PR (tombol "Simpan & Ajukan").
+  var formPr = document.getElementById('formPr');
+  if (formPr) {
+    formPr.addEventListener('submit', function (e) {
+      var btn = e.submitter;
+      if (!btn || btn.value !== 'ajukan' || formPr.dataset.konfirmasiAjukan === '1') { return; }
+      e.preventDefault();
+      Swal.fire({
+        title: 'Ajukan PR ini?',
+        text: 'Setelah diajukan, PR masuk antrean persetujuan.',
+        icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, ajukan', cancelButtonText: 'Batal', confirmButtonColor: '#059669'
+      }).then(function (r) {
+        if (r.isConfirmed) {
+          formPr.dataset.konfirmasiAjukan = '1';
+          if (formPr.requestSubmit) { formPr.requestSubmit(btn); } else { btn.click(); }
+        }
+      });
+    });
+  }
 
   // Rotate chevron saat panel supplier expand/collapse
   document.getElementById('panelSupplier') && document.getElementById('panelSupplier').addEventListener('show.bs.collapse', function () {

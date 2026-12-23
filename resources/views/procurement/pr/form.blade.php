@@ -6,6 +6,8 @@
   $nilai = fn (string $k, $default = null) => old($k, $edit ? $pr->{$k} : $default);
   $cabangAwal = old('cabang_id', $pr->cabang_id ?? ($cabangList->count() === 1 ? $cabangList->first()->id : null));
   $perusahaanAwal = old('perusahaan_id', $pr->perusahaan_id ?? $cabangList->firstWhere('id', (int) $cabangAwal)?->perusahaan_id);
+  $tglAcuan = old('tanggal_dibutuhkan', $pr->tanggal_dibutuhkan?->toDateString());
+  $tglMin = ($tglAcuan && $tglAcuan < now()->toDateString()) ? $tglAcuan : now()->toDateString();
 @endphp
 
 @section('content')
@@ -68,7 +70,7 @@
         </div>
         <div class="col-6 col-md-3">
           <label class="form-label" for="tanggal_dibutuhkan">Tanggal dibutuhkan</label>
-          <input type="date" class="form-control" id="tanggal_dibutuhkan" name="tanggal_dibutuhkan" min="{{ now()->toDateString() }}"
+          <input type="date" class="form-control" id="tanggal_dibutuhkan" name="tanggal_dibutuhkan" min="{{ $tglMin }}"
                  value="{{ old('tanggal_dibutuhkan', $pr->tanggal_dibutuhkan?->toDateString()) }}">
         </div>
         <div class="col-6 col-md-3">
@@ -101,7 +103,7 @@
         <div class="collapse" id="panelSupplier">
           <div class="row g-2 align-items-end mt-2">
           <div class="col-12 col-md-5">
-            <label class="form-label mb-1 small">Supplier</label>
+            <label class="form-label mb-1 small" for="supplierPilih">Supplier</label>
             <select id="supplierPilih" class="form-select form-select-sm">
               <option value="">— Pilih supplier —</option>
               @foreach($pemasokList as $p)
@@ -119,8 +121,9 @@
             <div id="supplierBarangKosong" class="pp-muted small" style="display:none">Belum ada riwayat pembelian dari supplier ini.</div>
             <div id="supplierBarangLoading" class="pp-muted small" style="display:none">Memuat…</div>
           </div>
-        </div>{{-- /.collapse --}}
-      </div>
+        </div>{{-- /.row --}}
+      </div>{{-- /.collapse --}}
+      </div>{{-- /.pp-card panel supplier --}}
 
       <div id="itemList">
         @if(old('produk_id'))
@@ -158,7 +161,7 @@
           @endforeach
         </div>
       @endif
-      <input type="file" name="lampiran[]" class="form-control" multiple accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx,image/*" capture="environment">
+      <input type="file" name="lampiran[]" class="form-control" multiple accept=".jpg,.jpeg,.png,.pdf,.doc,.docx,.xls,.xlsx,image/*" aria-label="Lampiran PR">
     </div>
 
     <div class="pp-sticky-actions">
@@ -173,5 +176,5 @@
 
 @push('scripts')
   <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), produkDariSupplierUrl: @json(route('procurement.pr.produk-dari-supplier')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=5"></script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=6"></script>
 @endpush

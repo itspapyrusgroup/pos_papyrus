@@ -9,12 +9,12 @@
       @if($bolehKelola)<a class="pp-btn" href="{{ route('procurement.tagihan.pilih-po') }}"><i class="bi bi-plus-lg"></i> Catat Faktur Vendor</a>@endif
     </div>
     <div class="pp-grid pp-3 my-3">
-      <div class="pp-kpi"><b>{{ $rp($t['total']) }}</b><span>Total hutang</span></div>
-      <div class="pp-kpi"><b>{{ $rp($t['belum']) }}</b><span>Belum jatuh tempo</span></div>
-      <div class="pp-kpi"><b class="text-danger">{{ $rp($t['d30'] + $t['d60'] + $t['d60plus']) }}</b><span>Lewat jatuh tempo</span></div>
+      <div class="pp-kpi"><div><div class="judul">Total hutang</div><div class="nilai">{{ $rp($t['total']) }}</div></div></div>
+      <div class="pp-kpi"><div><div class="judul">Belum jatuh tempo</div><div class="nilai">{{ $rp($t['belum']) }}</div></div></div>
+      <div class="pp-kpi"><div><div class="judul">Lewat jatuh tempo</div><div class="nilai text-danger">{{ $rp($t['d30'] + $t['d60'] + $t['d60plus']) }}</div></div></div>
     </div>
     @if($hutang['baris']->isNotEmpty())
-      <div class="table-responsive"><table class="table table-sm align-middle">
+      <div class="table-responsive d-none d-md-block"><table class="table table-sm align-middle mb-0">
         <thead><tr><th>Vendor</th><th class="text-end">Belum JT</th><th class="text-end">1–30 hr</th><th class="text-end">31–60 hr</th><th class="text-end">&gt; 60 hr</th><th class="text-end">Total</th></tr></thead>
         <tbody>
         @foreach($hutang['baris'] as $r)
@@ -23,6 +23,22 @@
             <td class="text-end {{ $r['d60plus'] > 0 ? 'text-danger fw-bold' : '' }}">{{ $rp($r['d60plus']) }}</td><td class="text-end fw-bold">{{ $rp($r['total']) }}</td></tr>
         @endforeach
         </tbody></table></div>
+      <div class="d-md-none">
+        @foreach($hutang['baris'] as $r)
+          <div class="pp-item mb-2">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <b>{{ $r['pemasok'] }}</b><span class="pp-muted small">{{ $r['jumlah'] }} faktur</span>
+            </div>
+            <div class="row g-2 mt-1 small">
+              <div class="col-6"><div class="pp-muted">Belum JT</div><b>{{ $rp($r['belum']) }}</b></div>
+              <div class="col-6"><div class="pp-muted">Total</div><b>{{ $rp($r['total']) }}</b></div>
+              <div class="col-4"><div class="pp-muted">1–30 hr</div>{{ $rp($r['d30']) }}</div>
+              <div class="col-4"><div class="pp-muted">31–60 hr</div>{{ $rp($r['d60']) }}</div>
+              <div class="col-4"><div class="pp-muted">&gt; 60 hr</div><b class="{{ $r['d60plus'] > 0 ? 'text-danger' : '' }}">{{ $rp($r['d60plus']) }}</b></div>
+            </div>
+          </div>
+        @endforeach
+      </div>
     @else
       <div class="pp-empty"><i class="bi bi-check2-circle"></i>Tidak ada hutang berjalan.</div>
     @endif
@@ -31,8 +47,8 @@
   <div class="pp-card">
     <h2>Daftar Faktur</h2>
     <form class="row g-2 mb-3" method="GET">
-      <div class="col-12 col-md-6"><input class="form-control" name="q" value="{{ request('q') }}" placeholder="Cari no. faktur / no. faktur vendor / nama vendor"></div>
-      <div class="col-8 col-md-4"><select class="form-select" name="status">
+      <div class="col-12 col-md-6"><input class="form-control" name="q" value="{{ request('q') }}" placeholder="Cari no. faktur / no. faktur vendor / nama vendor" aria-label="Cari faktur atau vendor"></div>
+      <div class="col-8 col-md-4"><select class="form-select" name="status" aria-label="Status faktur">
         @foreach(['' => 'Semua status', 'belum' => 'Belum lunas', 'jatuh_tempo' => 'Lewat jatuh tempo', 'lunas' => 'Lunas', 'batal' => 'Dibatalkan'] as $k => $v)
           <option value="{{ $k }}" @selected(request('status', '') === $k)>{{ $v }}</option>@endforeach</select></div>
       <div class="col-4 col-md-2"><button class="pp-btn pp-block" type="submit">Cari</button></div>

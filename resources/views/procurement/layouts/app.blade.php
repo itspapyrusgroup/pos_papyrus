@@ -1,18 +1,24 @@
 @php
   $user = auth()->user();
-  $jumlahApproval = $user->hasPermission('procurement.approval.approve') ? app(\App\Services\Procurement\ApprovalService::class)->inbox($user)->count() : 0;
+  $jumlahApproval = $user->hasPermission('procurement.approval.approve') ? app(\App\Services\Procurement\ApprovalService::class)->inboxCount($user) : 0;
   $jumlahNotif = $user->unreadNotifications()->count();
   $cabangIdsLayout = $user->cabang()->pluck('cabang.id')->all();
-  $jumlahTerimaBarang = \App\Models\Distribusi::query()->where('status', \App\Models\Distribusi::DIKIRIM)
+  $bolehKonfirmasiTerima = $user->hasPermission('procurement.distribusi.confirm');
+  $jumlahTerimaBarang = $bolehKonfirmasiTerima ? \App\Models\Distribusi::query()->where('status', \App\Models\Distribusi::DIKIRIM)
     ->where(function ($q) use ($user, $cabangIdsLayout) {
       $q->whereHas('permintaanBarang', fn ($p) => $p->where('dibuat_oleh', $user->id));
       if (!empty($cabangIdsLayout)) { $q->orWhereIn('cabang_tujuan_id', $cabangIdsLayout); }
-    })->count();
+    })->count() : 0;
   $aktif = fn (string $pola) => request()->routeIs($pola) ? 'active' : '';
   $bolehPengaturan = $user->hasPermission('procurement.pengaturan.manage');
   $namaBu = $user->cabang()->with('perusahaan:id,nama')->get()->pluck('perusahaan.nama')->filter()->unique()->first() ?? 'Papyrus';
   $bulan = [1 => 'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-  $periode = $bulan[(int) now()->format('n')] . ' ' . now()->format('Y');
+  $periodeRequest = (string) request('periode', '');
+  if (preg_match('/^(\d{4})-(0[1-9]|1[0-2])$/', $periodeRequest, $m)) {
+    $periode = $bulan[(int) $m[2]] . ' ' . $m[1];
+  } else {
+    $periode = $bulan[(int) now()->format('n')] . ' ' . now()->format('Y');
+  }
   $levelSaya = $user->hasPermission('procurement.approval.approve')
     ? \App\Models\AturanApproval::query()->where('status', true)->where(fn ($q) => $q->where('role_id', $user->role_id)->orWhere('user_id', $user->id))->orderBy('level')->get()
     : collect();
@@ -30,10 +36,11 @@
   <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/ltr/assets/plugins/select2/css/select2.min.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/vendor/fonts/noto-sans.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/procurement/procurement.css') }}?v=3" rel="stylesheet">
+  <link href="{{ asset('assets/procurement/procurement.css') }}?v=4" rel="stylesheet">
   @stack('styles')
 </head>
 <body class="pp-body">
+  <a class="pp-skip-link" href="#ppMain">Lewati ke konten</a>
   <header class="pp-topbar">
     <button type="button" class="pp-iconbtn d-lg-none" data-bs-toggle="offcanvas" data-bs-target="#ppLainnya" aria-label="Menu"><i class="bi bi-list"></i></button>
     <a class="pp-brand" href="{{ route('procurement.home') }}"><b>@yield('title', 'Purchasing')</b><small>{{ $namaBu }} • Periode {{ $periode }}</small></a>
@@ -49,7 +56,10 @@
   </header>
   <div class="pp-banner">
     <div><span class="pp-tag">Aktif sebagai: {{ $user->role?->nama ?? 'Pengguna' }}</span>
-      @if($levelSaya->isNotEmpty())Approver Level {{ $levelSaya->pluck('level')->unique()->implode(', ') }}@else Pemohon / pengguna modul Purchasing @endif</div>
+      @if($user->isSuperAdmin())Akses penuh (Super Admin)
+      @elseif($levelSaya->isNotEmpty())Approver Level {{ $levelSaya->pluck('level')->unique()->implode(', ') }}
+      @elseif($user->hasPermission('procurement.approval.approve'))Approver
+      @else Pemohon / pengguna modul Purchasing @endif</div>
     <div>Persetujuan PR berjenjang sesuai nominal: Level 1 → Level 2 → Level 3.</div>
   </div>
 
@@ -64,10 +74,10 @@
     @if($user->hasPermission('procurement.gr.read'))
       <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i> Penerimaan Barang</a>
     @endif
-    @if($jumlahTerimaBarang > 0)
-      <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="color:#0891b2;font-weight:600">
+    @if($bolehKonfirmasiTerima)
+      <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="{{ $aktif('procurement.distribusi.terima') || $jumlahTerimaBarang > 0 ? 'color:#0891b2;font-weight:600' : '' }}">
         <i class="bi bi-box-arrow-in-down"></i> Terima Barang
-        <span class="pp-badge">{{ $jumlahTerimaBarang }}</span>
+        @if($jumlahTerimaBarang > 0)<span class="pp-badge">{{ $jumlahTerimaBarang }}</span>@endif
       </a>
     @endif
     @if($user->hasPermission('procurement.distribusi.read'))
@@ -108,14 +118,16 @@
     <a href="{{ route('home') }}"><i class="bi bi-box-arrow-left"></i> Kembali ke POS</a>
   </aside>
 
-  <main class="pp-main">
+  <main class="pp-main" id="ppMain">
     <div class="pp-inner">
-      @if(session('success'))<div class="alert alert-success py-2">{{ session('success') }}</div>@endif
-      @if(session('error'))<div class="alert alert-danger py-2">{{ session('error') }}</div>@endif
-      @if(session('warning'))<div class="alert alert-warning py-2"><i class="bi bi-exclamation-triangle"></i> {{ session('warning') }}</div>@endif
-      @if($errors->any())
-        <div class="alert alert-danger py-2"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
-      @endif
+      <div id="pp-alerts" aria-live="polite">
+        @if(session('success'))<div class="alert alert-success py-2" role="status">{{ session('success') }}</div>@endif
+        @if(session('error'))<div class="alert alert-danger py-2" role="alert">{{ session('error') }}</div>@endif
+        @if(session('warning'))<div class="alert alert-warning py-2" role="alert"><i class="bi bi-exclamation-triangle"></i> {{ session('warning') }}</div>@endif
+        @if($errors->any())
+          <div class="alert alert-danger py-2" role="alert" tabindex="-1"><ul class="mb-0 ps-3">@foreach($errors->all() as $e)<li>{{ $e }}</li>@endforeach</ul></div>
+        @endif
+      </div>
       @yield('content')
     </div>
   </main>
@@ -135,10 +147,12 @@
     @if($user->hasPermission('procurement.gr.read'))
       <a class="{{ $aktif('procurement.gr.*') }}" href="{{ route('procurement.gr.index') }}"><i class="bi bi-box-seam"></i>GR</a>
     @endif
-    <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="{{ $jumlahTerimaBarang > 0 ? 'color:#0891b2' : '' }}">
-      <i class="bi bi-box-arrow-in-down"></i>Terima
-      @if($jumlahTerimaBarang > 0)<span class="pp-badge">{{ $jumlahTerimaBarang }}</span>@endif
-    </a>
+    @if($bolehKonfirmasiTerima)
+      <a class="{{ $aktif('procurement.distribusi.terima') }}" href="{{ route('procurement.distribusi.terima') }}" style="{{ $aktif('procurement.distribusi.terima') ? '' : ($jumlahTerimaBarang > 0 ? 'color:#0891b2' : '') }}">
+        <i class="bi bi-box-arrow-in-down"></i>Terima
+        @if($jumlahTerimaBarang > 0)<span class="pp-badge">{{ $jumlahTerimaBarang }}</span>@endif
+      </a>
+    @endif
     <a class="{{ $aktif('procurement.notifikasi.*') }}" href="{{ route('procurement.notifikasi.index') }}"><i class="bi bi-bell"></i>Notifikasi
       @if($jumlahNotif > 0)<span class="pp-badge">{{ $jumlahNotif }}</span>@endif</a>
     <button type="button" data-bs-toggle="offcanvas" data-bs-target="#ppLainnya"><i class="bi bi-three-dots"></i>Lainnya</button>
@@ -147,10 +161,17 @@
   <div class="offcanvas offcanvas-bottom" tabindex="-1" id="ppLainnya" style="height:auto">
     <div class="offcanvas-header"><h5 class="offcanvas-title">Menu Lainnya</h5><button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Tutup"></button></div>
     <div class="offcanvas-body d-grid gap-2 pb-4">
+      @if($bolehKonfirmasiTerima)
+        <a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.terima') }}"><i class="bi bi-box-arrow-in-down"></i> Terima Barang @if($jumlahTerimaBarang > 0)<span class="pp-badge" style="position:static;margin-left:auto">{{ $jumlahTerimaBarang }}</span>@endif</a>
+      @endif
       @if($user->hasPermission('procurement.distribusi.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.distribusi.index') }}"><i class="bi bi-truck"></i> Distribusi</a>@endif
+      @if($user->hasPermission('procurement.tagihan.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.tagihan.index') }}"><i class="bi bi-receipt"></i> Tagihan &amp; Hutang</a>@endif
+      @if($user->hasPermission('procurement.retur.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.retur.index') }}"><i class="bi bi-arrow-return-left"></i> Retur Pembelian</a>@endif
       @if($user->hasPermission('procurement.stok.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.stok.index') }}"><i class="bi bi-boxes"></i> Stok Bahan</a><a class="pp-btn pp-ghost" href="{{ route('procurement.stok.supplies') }}"><i class="bi bi-basket"></i> Stok Supplies</a>@endif
+      @if($user->hasPermission('procurement.budget.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.budget.index') }}"><i class="bi bi-wallet2"></i> Budget</a>@endif
       @if($user->hasPermission('procurement.vendor.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.vendor.index') }}"><i class="bi bi-shop"></i> Database Vendor</a>@endif
       @if($user->hasPermission('procurement.laporan.read'))<a class="pp-btn pp-ghost" href="{{ route('procurement.laporan.index') }}"><i class="bi bi-file-earmark-bar-graph"></i> Laporan</a>@endif
+      @if($user->hasPermission('procurement.import.manage'))<a class="pp-btn pp-ghost" href="{{ route('procurement.import.index') }}"><i class="bi bi-upload"></i> Import Data</a>@endif
       @if($bolehPengaturan)<a class="pp-btn pp-ghost" href="{{ route('procurement.pengaturan.index') }}"><i class="bi bi-gear"></i> Pengaturan</a>@endif
       <a class="pp-btn pp-ghost" href="{{ route('home') }}"><i class="bi bi-box-arrow-left"></i> Kembali ke POS</a>
     </div>
@@ -187,6 +208,20 @@
       document.querySelectorAll('time[data-ts]').forEach(function (el) {
         el.title = el.textContent.trim();
         el.textContent = relatif(el.dataset.ts);
+      });
+    })();
+    // Tandai halaman aktif untuk pembaca layar
+    document.querySelectorAll('.pp-sidebar a.active, .pp-bottomnav a.active').forEach(function (a) {
+      a.setAttribute('aria-current', 'page');
+    });
+    // Pastikan pesan error validasi terlihat dan mendapat fokus
+    (function () {
+      var err = document.querySelector('#pp-alerts .alert-danger');
+      if (!err) { return; }
+      requestAnimationFrame(function () {
+        var y = err.getBoundingClientRect().top + window.pageYOffset - 86;
+        window.scrollTo({ top: Math.max(y, 0), behavior: 'smooth' });
+        err.focus({ preventScroll: true });
       });
     })();
   </script>
