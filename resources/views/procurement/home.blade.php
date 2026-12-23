@@ -26,7 +26,7 @@
       @foreach($perluRevisi as $pr)
         <a class="pp-list-item" href="{{ route('procurement.pr.show', $pr->id) }}">
           <div class="pp-row"><span class="pp-no">{{ $pr->nomor_permintaan }}</span><span class="pp-status pp-status-revisi">Revisi Diminta</span></div>
-          <div class="pp-muted">{{ $rpj($pr->total_estimasi) }} • {{ $pr->items->count() }} item@if($pr->tanggal_dibutuhkan) • dibutuhkan {{ $pr->tanggal_dibutuhkan->format('d/m/Y') }}@endif</div>
+          <div class="pp-muted">{{ $rpj($pr->total_estimasi) }} • {{ $pr->items->count() }} item @if($pr->tanggal_dibutuhkan) • dibutuhkan {{ $pr->tanggal_dibutuhkan->format('d/m/Y') }}@endif</div>
         </a>
       @endforeach
     </div>
