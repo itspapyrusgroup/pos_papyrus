@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Procurement;
 
 use App\Http\Controllers\Controller;
+use App\Models\Approval;
 use App\Models\AuditLog;
 use App\Models\Cabang;
 use App\Models\Departemen;
@@ -10,6 +11,7 @@ use App\Models\KategoriBudget;
 use App\Models\Lampiran;
 use App\Models\Pemasok;
 use App\Models\PermintaanBarang;
+use App\Models\PesananPembelian;
 use App\Models\Perusahaan;
 use App\Models\Produk;
 use App\Services\Procurement\ApprovalService;
@@ -63,6 +65,150 @@ class PurchaseRequestController extends Controller
         return view('procurement.pr.index', [
             'daftar' => $daftar,
             'tugas' => $tugas,
+            'cabangList' => $this->accessibleCabangQuery()->get(['id', 'nama']),
+        ]);
+    }
+
+    public function tracking(Request $request)
+    {
+        $user = $request->user();
+        $tahap = (string) $request->query('tahap', 'semua');
+        $chips = [
+            'semua' => 'Semua',
+            'perlu_tindakan' => 'Perlu Tindakan',
+            'menunggu' => 'Menunggu Approval',
+            'siap_po' => 'Siap PO',
+            'sebagian_po' => 'Sebagian PO',
+            'selesai_po' => 'Selesai PO',
+            'terlambat' => 'Terlambat',
+            'selesai' => 'Selesai',
+        ];
+        if (!array_key_exists($tahap, $chips)) {
+            $tahap = 'semua';
+        }
+
+        $query = PermintaanBarang::query()
+            ->visibleTo($user)
+            ->with([
+                'cabang:id,nama',
+                'pembuat:id,name',
+                'departemen:id,nama',
+                'kategoriBudget:id,nama',
+                'items',
+                'approvals' => fn ($q) => $q->with(['role:id,nama', 'penugasan:id,name', 'approver:id,name'])->orderBy('level'),
+            ])
+            ->latest('id');
+
+        if ($request->filled('q')) {
+            $cari = '%' . trim((string) $request->input('q')) . '%';
+            $query->where(fn ($w) => $w->where('nomor_permintaan', 'like', $cari)
+                ->orWhere('catatan', 'like', $cari)
+                ->orWhereHas('pembuat', fn ($p) => $p->where('name', 'like', $cari))
+                ->orWhereHas('departemen', fn ($d) => $d->where('nama', 'like', $cari)));
+        }
+        if ($request->filled('cabang_id')) {
+            $query->where('cabang_id', (int) $request->input('cabang_id'));
+        }
+
+        if ($tahap === 'menunggu') {
+            $query->where('status', 'like', PermintaanBarang::STATUS_MENUNGGU_PREFIX . '%');
+        } elseif ($tahap === 'siap_po') {
+            $query->where('status', PermintaanBarang::STATUS_DISETUJUI);
+        } elseif ($tahap === 'sebagian_po') {
+            $query->where('status', PermintaanBarang::STATUS_SEBAGIAN_PO);
+        } elseif ($tahap === 'selesai_po') {
+            $query->where('status', PermintaanBarang::STATUS_SELESAI_PO);
+        } elseif ($tahap === 'selesai') {
+            $query->where('status', PermintaanBarang::STATUS_SELESAI);
+        } elseif ($tahap === 'terlambat') {
+            $query->whereNotNull('tanggal_dibutuhkan')
+                ->whereDate('tanggal_dibutuhkan', '<', today())
+                ->whereNotIn('status', [PermintaanBarang::STATUS_SELESAI, PermintaanBarang::STATUS_DITOLAK, PermintaanBarang::STATUS_DIBATALKAN]);
+        } elseif ($tahap === 'perlu_tindakan') {
+            $inboxIds = $user->hasPermission('procurement.approval.approve')
+                ? $this->approval->inbox($user)->pluck('id')->all()
+                : [];
+            $query->where(function ($w) use ($user, $inboxIds) {
+                $w->where(fn ($x) => $x->where('dibuat_oleh', $user->id)
+                    ->whereIn('status', [PermintaanBarang::STATUS_DRAFT, PermintaanBarang::STATUS_REVISI]));
+                if (!empty($inboxIds)) {
+                    $w->orWhereIn('id', $inboxIds);
+                }
+                if ($user->hasPermission('procurement.po.manage')) {
+                    $w->orWhereIn('status', [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO]);
+                }
+            });
+        }
+
+        $daftar = $query->paginate(15)->withQueryString();
+        $prs = $daftar->getCollection();
+        $prIds = $prs->pluck('id')->all();
+
+        $poByPr = collect();
+        if (!empty($prIds)) {
+            $rows = DB::table('pesanan_pembelian_item as i')
+                ->join('pesanan_pembelian as p', 'p.id', '=', 'i.pesanan_pembelian_id')
+                ->join('permintaan_barang_item as pi', 'pi.id', '=', 'i.permintaan_barang_item_id')
+                ->leftJoin('pemasok as s', 's.id', '=', 'p.pemasok_id')
+                ->whereIn('pi.permintaan_barang_id', $prIds)
+                ->orderBy('p.id')
+                ->get(['pi.permintaan_barang_id as pr_id', 'p.id as po_id', 'p.nomor_po', 'p.status', 'p.tanggal_po', 'p.estimasi_tiba', 's.nama as vendor']);
+
+            $poByPr = $rows->groupBy('pr_id')->map(function ($group) {
+                return $group->unique('po_id')->values()->map(fn ($r) => [
+                    'id' => (int) $r->po_id,
+                    'nomor_po' => $r->nomor_po,
+                    'status' => $r->status,
+                    'label' => PesananPembelian::labelStatus($r->status),
+                    'kelas' => PesananPembelian::kelasStatus($r->status),
+                    'vendor' => $r->vendor,
+                    'estimasi_tiba' => $r->estimasi_tiba ? \Carbon\Carbon::parse($r->estimasi_tiba)->format('d/m/Y') : null,
+                ])->all();
+            });
+        }
+
+        $tugasMap = $prs->mapWithKeys(fn ($pr) => [$pr->id => $this->approval->tugasUntuk($pr, $user)]);
+        $tracking = [];
+        foreach ($prs as $pr) {
+            $items = $pr->items->filter(fn ($i) => $i->qtyEfektif() > 0);
+            $total = (float) $items->sum(fn ($i) => $i->qtyEfektif());
+            $sumMin = function (string $kolom) use ($items) {
+                return (float) $items->sum(fn ($i) => min(max((float) $i->{$kolom}, 0), $i->qtyEfektif()));
+            };
+            $pct = fn (float $qty) => $total > 0 ? min(100, (int) round($qty / $total * 100)) : 0;
+
+            $approvals = $pr->approvals->where('siklus', (int) $pr->siklus_approval)->sortBy('level');
+            $aktif = $approvals->firstWhere('status', Approval::MENUNGGU);
+            $tugas = $tugasMap[$pr->id] ?? null;
+            $terlambat = $pr->tanggal_dibutuhkan
+                && $pr->tanggal_dibutuhkan->lt(today())
+                && !in_array($pr->status, [PermintaanBarang::STATUS_SELESAI, PermintaanBarang::STATUS_DITOLAK, PermintaanBarang::STATUS_DIBATALKAN], true);
+            $hari = $pr->tanggal_dibutuhkan
+                ? (int) floor((strtotime($pr->tanggal_dibutuhkan->toDateString()) - strtotime(today()->toDateString())) / 86400)
+                : null;
+            $perluTindakan = $tugas !== null
+                || ((int) $pr->dibuat_oleh === (int) $user->id && in_array($pr->status, [PermintaanBarang::STATUS_DRAFT, PermintaanBarang::STATUS_REVISI], true))
+                || ($user->hasPermission('procurement.po.manage') && in_array($pr->status, [PermintaanBarang::STATUS_DISETUJUI, PermintaanBarang::STATUS_SEBAGIAN_PO], true));
+
+            $tracking[$pr->id] = [
+                'total' => $total,
+                'po_persen' => $pct($sumMin('qty_po')),
+                'gr_persen' => $pct($sumMin('qty_diterima')),
+                'dist_persen' => $pct($sumMin('qty_didistribusi')),
+                'po_list' => $poByPr->get($pr->id, []),
+                'aktif_approval' => $aktif,
+                'tugas' => $tugas,
+                'perlu_tindakan' => $perluTindakan,
+                'terlambat' => $terlambat,
+                'hari' => $hari,
+            ];
+        }
+
+        return view('procurement.pr.tracking', [
+            'daftar' => $daftar,
+            'tracking' => $tracking,
+            'tahap' => $tahap,
+            'chips' => $chips,
             'cabangList' => $this->accessibleCabangQuery()->get(['id', 'nama']),
         ]);
     }

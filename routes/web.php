@@ -322,6 +322,7 @@ Route::middleware('auth')->group(function () {
             Route::get('/', [ProcurementHomeController::class, 'index'])->name('home');
 
             Route::get('/pr', [PurchaseRequestController::class, 'index'])->name('pr.index');
+            Route::get('/pr/tracking', [PurchaseRequestController::class, 'tracking'])->name('pr.tracking');
             Route::get('/pr/baru', [PurchaseRequestController::class, 'create'])->name('pr.create');
             Route::post('/pr', [PurchaseRequestController::class, 'store'])->name('pr.store');
             Route::get('/pr/produk-cari', [PurchaseRequestController::class, 'produkCari'])->name('pr.produk-cari');
