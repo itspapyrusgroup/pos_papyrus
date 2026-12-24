@@ -1,5 +1,6 @@
 name: diag-ko-pp096422
 on:
+  workflow_dispatch:
   push:
     branches: [diag/ko-pp096422]
 jobs:
