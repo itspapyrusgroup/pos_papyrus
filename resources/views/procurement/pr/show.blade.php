@@ -21,6 +21,8 @@
     <span class="pp-tag">{{ PR::JENIS_BARANG[$pr->jenis_barang] ?? 'Stok Bahan / Inventory' }}</span>
   </div>
 
+  @include('procurement.pr._tabs')
+
   @if($pr->status === PR::STATUS_REVISI && $revisiTerakhir)
     <div class="alert alert-warning" role="status">
       <b><i class="bi bi-pencil-square"></i> Diminta revisi</b>

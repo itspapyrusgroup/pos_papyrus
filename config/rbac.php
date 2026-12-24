@@ -222,6 +222,7 @@ return [
         'procurement.notifikasi.baca' => 'procurement.access',
         'procurement.notifikasi.baca-semua' => 'procurement.access',
         'procurement.pr.index' => 'procurement.pr.read',
+        'procurement.pr.tracking' => 'procurement.pr.read',
         'procurement.pr.show' => 'procurement.pr.read',
         'procurement.lampiran.download' => 'procurement.pr.read',
         'procurement.pr.create' => 'procurement.pr.create',

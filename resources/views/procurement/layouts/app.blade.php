@@ -36,7 +36,7 @@
   <link href="{{ asset('assets/vendor/bootstrap-icons/bootstrap-icons.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/ltr/assets/plugins/select2/css/select2.min.css') }}" rel="stylesheet">
   <link href="{{ asset('assets/vendor/fonts/noto-sans.css') }}" rel="stylesheet">
-  <link href="{{ asset('assets/procurement/procurement.css') }}?v=4" rel="stylesheet">
+  <link href="{{ asset('assets/procurement/procurement.css') }}?v=5" rel="stylesheet">
   @stack('styles')
 </head>
 <body class="pp-body">
@@ -66,7 +66,8 @@
   <aside class="pp-sidebar">
     <a class="{{ $aktif('procurement.home') }}" href="{{ route('procurement.home') }}"><i class="bi bi-house"></i> Beranda</a>
     @if($user->hasPermission('procurement.pr.read'))
-      <a class="{{ $aktif('procurement.pr.*') }}" href="{{ route('procurement.pr.index') }}"><i class="bi bi-file-earmark-text"></i> Purchase Request</a>
+      <a class="{{ request()->routeIs('procurement.pr.*') && !request()->routeIs('procurement.pr.tracking') ? 'active' : '' }}" href="{{ route('procurement.pr.index') }}"><i class="bi bi-file-earmark-text"></i> Purchase Request</a>
+      <a class="{{ $aktif('procurement.pr.tracking') }}" href="{{ route('procurement.pr.tracking') }}"><i class="bi bi-signpost-split"></i> Tracking PR</a>
     @endif
     @if($user->hasPermission('procurement.po.read'))
       <a class="{{ $aktif('procurement.po.*') }}" href="{{ route('procurement.po.index') }}"><i class="bi bi-bag-check"></i> Purchase Order</a>

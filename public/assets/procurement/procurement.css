@@ -176,6 +176,14 @@ body.pp-body { background: var(--pp-bg); color: var(--pp-ink); font-family: "Not
 .pp-rating { background: #fffbeb; color: #b45309; border-radius: 8px; padding: 3px 10px; font-weight: 700; font-size: .85rem; }
 .pp-rating i { color: #f59e0b; }
 .pp-title small { font-weight: 400; color: var(--pp-muted); font-size: .85rem; }
+
+/* Tracking PR: ringkasan progres lintas dokumen */
+.pp-track-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 12px; }
+.pp-track-box { background: var(--pp-bg); border: 1px solid var(--pp-line); border-radius: 10px; padding: 9px 11px; min-width: 0; }
+.pp-track-box .judul { font-size: .68rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--pp-muted); margin-bottom: 3px; }
+.pp-track-box .nilai { font-size: .92rem; font-weight: 700; line-height: 1.25; }
+.pp-track-done { color: #059669; }
+@media (max-width: 575.98px) { .pp-track-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .pp-details summary { cursor: pointer; color: var(--pp-muted); font-size: .82rem; }
 .pp-details summary:focus-visible { outline: 3px solid rgba(5, 150, 105, .38); outline-offset: 2px; border-radius: 6px; }
 
