@@ -1154,6 +1154,10 @@ class TransaksiPenjualanController extends Controller
             $balance = (float) $order->balance;
             $isReusable = in_array((string) $order->status_pembayaran, ['CANCELLED', 'VOID'], true);
             $canAdd = !$isReusable;
+            $booking = BookingStudio::query()
+                ->where('pesanan_penjualan_id', $order->id)
+                ->latest('id')
+                ->first(['tanggal_booking']);
 
             if ($isReusable) {
                 return response()->json([
@@ -1176,10 +1180,10 @@ class TransaksiPenjualanController extends Controller
                     'id' => $order->id,
                     'nomor_ko' => $ko->nomor_ko,
                     'tanggal_selesai' => $ko->tanggal_selesai?->format('Y-m-d'),
-                    'booking' => BookingStudio::query()
-                        ->where('pesanan_penjualan_id', $order->id)
-                        ->latest('id')
-                        ->first(['tanggal_booking']),
+                    // Kirim waktu lokal (tanpa konversi UTC) karena form POS memotong string tanggal/jam langsung.
+                    'booking' => $booking ? [
+                        'tanggal_booking' => $booking->tanggal_booking?->format('Y-m-d H:i:s'),
+                    ] : null,
                     'nomor_so' => $order->nomor_so,
                     'status_pembayaran' => $order->status_pembayaran,
                     'total' => (float) $order->total,
