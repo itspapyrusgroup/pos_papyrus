@@ -1,0 +1,53 @@
+name: diag-ko-pp096422
+on:
+  push:
+    branches: [diag/ko-pp096422]
+jobs:
+  production:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Query KO production
+        env:
+          SSH_HOST: ${{ secrets.PRD_SSH_HOST }}
+          SSH_PORT: ${{ secrets.PRD_SSH_PORT }}
+          SSH_USER: ${{ secrets.PRD_SSH_USER }}
+          SSH_KEY: ${{ secrets.PRD_SSH_PRIVATE_KEY }}
+          SSH_HOST_KEY: ${{ secrets.PRD_SSH_HOST_KEY }}
+          DEPLOY_PATH: ${{ secrets.PRD_DEPLOY_PATH }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          if ssh-keyscan -p "$SSH_PORT" "$SSH_HOST" > ~/.ssh/known_hosts 2>/dev/null && [ -s ~/.ssh/known_hosts ]; then :; else
+            key=$(printf '%s' "$SSH_HOST_KEY" | sed -E 's/^\[[^]]+\]:[0-9]+[[:space:]]+//; s/^[^ ]+[[:space:]]+//')
+            printf '[%s]:%s %s\n' "$SSH_HOST" "$SSH_PORT" "$key" > ~/.ssh/known_hosts
+          fi
+          chmod 600 ~/.ssh/known_hosts
+          ssh -p "$SSH_PORT" -o BatchMode=yes -o ConnectTimeout=15 "$SSH_USER@$SSH_HOST" "cd '$DEPLOY_PATH' && php" <<'PHP'
+          <?php
+          require 'vendor/autoload.php';
+          $app = require 'bootstrap/app.php';
+          $app->make(Illuminate\Contracts\Console\Kernel::class)->bootstrap();
+          $use = Illuminate\Support\Facades\DB;
+          $ko = $use::table('kantong_order')->whereRaw('LOWER(nomor_ko) = ?', ['pp096422'])->first();
+          if (!$ko) { echo "KO_NOT_FOUND\n"; exit(0); }
+          $order = $use::table('pesanan_penjualan')->where('id', $ko->pesanan_penjualan_id)->first();
+          $out = [
+            'ko' => $ko,
+            'order' => $order ? [
+              'id' => $order->id, 'nomor_so' => $order->nomor_so, 'cabang_id' => $order->cabang_id,
+              'status_pembayaran' => $order->status_pembayaran, 'total' => $order->total, 'paid_total' => $order->paid_total,
+              'balance' => $order->balance, 'created_at' => $order->created_at, 'updated_at' => $order->updated_at,
+              'is_void' => $order->is_void ?? null,
+            ] : null,
+            'booking' => $order ? $use::table('booking_studio')->where('pesanan_penjualan_id', $order->id)->get() : [],
+            'items' => $order ? $use::table('pesanan_penjualan_item')->where('pesanan_penjualan_id', $order->id)->get(['id','produk_id','paket_id','qty','harga','subtotal','is_void']) : [],
+            'payments' => $order ? $use::table('pembayaran_penjualan')->where('pesanan_penjualan_id', $order->id)->get(['id','nominal','tipe','tanggal_bayar','dibatalkan_at']) : [],
+            'void_logs' => $order ? $use::table('penjualan_void_logs')->where('pesanan_penjualan_id', $order->id)->get() : [],
+            'edit_logs' => $order ? $use::table('penjualan_edit_logs')->where('pesanan_penjualan_id', $order->id)->count() : 0,
+            'request_logs' => $order ? $use::table('penjualan_request_logs')->where('pesanan_penjualan_id', $order->id)->count() : 0,
+            'kartu_stok_refs' => $order ? $use::table('kartu_stok')->where('referensi_tipe', 'penjualan')->where('referensi_id', $order->id)->count() : 0,
+          ];
+          echo json_encode($out, JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE), "\n";
+          PHP
