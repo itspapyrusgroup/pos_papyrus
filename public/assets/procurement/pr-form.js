@@ -21,7 +21,7 @@
       language: select2Id,
       ajax: {
         url: cfg.produkUrl, dataType: 'json', delay: 250,
-        data: function (p) { return { q: p.term || '', kelompok: $('input[name=jenis_barang]:checked').val() || '' }; },
+        data: function (p) { return { q: p.term || '', kelompok: $('select[name=jenis_barang]').val() || '' }; },
         processResults: function (d) { return { results: d.results }; }
       }
     });
@@ -135,8 +135,8 @@
   $('#perusahaan_id, #kategori_budget_id').on('change', recalc);
 
   // Mengganti jenis (Supplies / Stok Bahan) mengosongkan barang master yang sudah dipilih, karena daftar barangnya berbeda.
-  var jenisSekarang = $('input[name=jenis_barang]:checked').val();
-  $('input[name=jenis_barang]').on('change', function () {
+  var jenisSekarang = $('select[name=jenis_barang]').val();
+  $('select[name=jenis_barang]').on('change', function () {
     var jenisBaru = this.value;
     var $terisi = $list.find('.js-produk').filter(function () { return $(this).val(); });
     function terapkan() {
@@ -156,7 +156,7 @@
       icon: 'question', showCancelButton: true, confirmButtonText: 'Ya, ganti', cancelButtonText: 'Batal', confirmButtonColor: '#059669'
     }).then(function (r) {
       if (r.isConfirmed) { terapkan(); }
-      else { $('input[name=jenis_barang][value="' + jenisSekarang + '"]').prop('checked', true); }
+      else { $('select[name=jenis_barang]').val(jenisSekarang); }
     });
   });
 
@@ -168,6 +168,17 @@
 
   // ── Tambah dari Supplier ──────────────────────────────────────────────────
   var supplierXhr = null;
+
+  function filterSupplierBarang() {
+    var q = ($('#cariSupplierBarang').val() || '').trim().toLowerCase();
+    var tampil = 0;
+    $('#supplierBarangList .js-supplier-row').each(function () {
+      var cocok = q === '' || $(this).text().toLowerCase().indexOf(q) !== -1;
+      $(this).toggle(cocok);
+      if (cocok) { tampil++; }
+    });
+    $('#supplierBarangNoMatch').toggle(q !== '' && tampil === 0);
+  }
 
   function renderBarangSupplier(results) {
     var $wrap = $('#supplierBarangWrap');
@@ -184,7 +195,7 @@
       var tgl = r.tanggal ? ' <span class="pp-muted" style="font-size:.8em">(' + r.tanggal + ')</span>' : '';
       var harga = r.harga ? ' &mdash; Rp ' + Math.round(r.harga).toLocaleString('id-ID') : '';
       $list.append(
-        '<div class="form-check py-1 border-bottom">' +
+        '<div class="form-check py-1 border-bottom js-supplier-row">' +
           '<input class="form-check-input js-supplier-item" type="checkbox" id="si' + r.id + '" ' +
             'data-id="' + r.id + '" data-nama="' + $('<div>').text(r.kode + ' - ' + r.nama).html() + '" ' +
             'data-satuan="' + (r.satuan || '') + '" data-harga="' + (r.harga || 0) + '">' +
@@ -197,7 +208,10 @@
       );
     });
     $wrap.show();
+    filterSupplierBarang();
   }
+
+  $('#cariSupplierBarang').on('input', filterSupplierBarang);
 
   $('#supplierPilih').on('change', function () {
     var id = $(this).val();
@@ -206,11 +220,13 @@
     var $loading = $('#supplierBarangLoading');
     if (!id) { $wrap.hide(); $kosong.hide(); $loading.hide(); return; }
 
+    $('#cariSupplierBarang').val('');
+    $('#supplierBarangNoMatch').hide();
     $wrap.hide(); $kosong.hide(); $loading.show();
     if (supplierXhr) { supplierXhr.abort(); }
     supplierXhr = $.getJSON(cfg.produkDariSupplierUrl, {
       pemasok_id: id,
-      kelompok: $('input[name=jenis_barang]:checked').val() || 'INVENTORY'
+      kelompok: $('select[name=jenis_barang]').val() || 'INVENTORY'
     }).done(function (d) {
       renderBarangSupplier(d.results);
     }).fail(function (x) {

@@ -24,12 +24,12 @@
       <h2>Informasi Permintaan</h2>
       @php $jenisAwal = old('jenis_barang', $pr->jenis_barang ?: 'INVENTORY'); @endphp
       <div class="mb-3">
-        <label class="form-label d-block">Jenis barang yang diminta <span class="text-danger">*</span></label>
-        <div class="d-flex flex-wrap gap-3">
+        <label class="form-label" for="jenis_barang">Jenis barang yang diminta <span class="text-danger">*</span></label>
+        <select name="jenis_barang" id="jenis_barang" class="form-select" required>
           @foreach(\App\Models\PermintaanBarang::JENIS_BARANG as $v => $l)
-            <div class="form-check"><input class="form-check-input" type="radio" name="jenis_barang" id="jenis_{{ $v }}" value="{{ $v }}" @checked($jenisAwal === $v)><label class="form-check-label" for="jenis_{{ $v }}"><b>{{ $v === 'SUPPLIES' ? 'Kategori Supplies' : 'Stok Bahan / Inventory' }}</b> <span class="pp-muted">— {{ $v === 'SUPPLIES' ? 'perlengkapan habis pakai (trash bag, lakban, ATK, kebersihan)' : 'bahan baku & barang persediaan' }}</span></label></div>
+            <option value="{{ $v }}" @selected($jenisAwal === $v)>{{ $v === 'SUPPLIES' ? 'Kategori Supplies — perlengkapan habis pakai (trash bag, lakban, ATK, kebersihan)' : 'Stok Bahan / Inventory — bahan baku & barang persediaan' }}</option>
           @endforeach
-        </div>
+        </select>
       </div>
       <div class="row g-3">
         <div class="col-12 col-md-6">
@@ -113,7 +113,11 @@
           </div>
           <div class="col-12 col-md-7">
             <div id="supplierBarangWrap" style="display:none">
+              <div class="mb-2">
+                <input type="search" id="cariSupplierBarang" class="form-control form-control-sm" placeholder="Cari kode / nama barang..." autocomplete="off" aria-label="Cari barang dari supplier">
+              </div>
               <div id="supplierBarangList" class="border rounded bg-white p-2" style="max-height:220px;overflow-y:auto"></div>
+              <div id="supplierBarangNoMatch" class="pp-muted small mt-1" style="display:none">Barang tidak ditemukan.</div>
               <button type="button" class="pp-btn pp-ghost mt-2" id="tambahDariSupplier" style="width:100%">
                 <i class="bi bi-plus-lg"></i> Tambahkan barang yang dicentang
               </button>
@@ -176,5 +180,5 @@
 
 @push('scripts')
   <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), produkDariSupplierUrl: @json(route('procurement.pr.produk-dari-supplier')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=6"></script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=8"></script>
 @endpush
