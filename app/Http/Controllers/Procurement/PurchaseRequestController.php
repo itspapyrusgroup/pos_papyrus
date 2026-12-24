@@ -340,9 +340,12 @@ class PurchaseRequestController extends Controller
         $pr = $this->muatLihat($permintaanBarang);
         abort_unless($this->boleh($request, $pr), 403, 'Hanya pemohon yang dapat mengajukan PR ini.');
 
-        $this->approval->ajukan($pr, $request->user());
+        $pr = $this->approval->ajukan($pr, $request->user());
 
-        return redirect()->route('procurement.pr.show', $pr->id)->with('success', 'PR diajukan dan menunggu persetujuan.');
+        return redirect()->route('procurement.pr.show', $pr->id)->with('success',
+            $pr->status === PermintaanBarang::STATUS_DISETUJUI
+                ? 'PR diajukan dan disetujui otomatis.'
+                : 'PR diajukan dan menunggu persetujuan.');
     }
 
     public function batalkan(Request $request, PermintaanBarang $permintaanBarang)
@@ -652,7 +655,7 @@ class PurchaseRequestController extends Controller
         }
 
         try {
-            $this->approval->ajukan($pr, $request->user());
+            $pr = $this->approval->ajukan($pr, $request->user());
         } catch (ValidationException $e) {
             // Draft sudah tersimpan; tampilkan alasan gagal ajukan di halaman ubah.
             return redirect()->route('procurement.pr.edit', $pr->id)
@@ -660,7 +663,10 @@ class PurchaseRequestController extends Controller
                 ->withErrors($e->errors());
         }
 
-        return redirect()->route('procurement.pr.show', $pr->id)->with('success', 'PR diajukan dan menunggu persetujuan.');
+        return redirect()->route('procurement.pr.show', $pr->id)->with('success',
+            $pr->status === PermintaanBarang::STATUS_DISETUJUI
+                ? 'PR diajukan dan disetujui otomatis.'
+                : 'PR diajukan dan menunggu persetujuan.');
     }
 
     private function muatLihat(PermintaanBarang $pr): PermintaanBarang

@@ -140,14 +140,20 @@ class ApprovalService
                 throw $this->galat($this->pesanJalurKosong($pr, $total));
             }
 
+            $sebelum = ['status' => $pr->status, 'total' => (float) $pr->total_estimasi];
+            $siklus = (int) $pr->siklus_approval + 1;
+
+            // Bila pengaju sendiri adalah approver untuk seluruh level jalur (mis. Manager Area
+            // mengajukan PR dengan nominal masih dalam level kewenangannya), setujui otomatis.
+            if ($this->semuaLevelDikerjakanPengaju($jalur, $pr, $user)) {
+                return $this->setujuiOtomatis($pr, $user, $jalur, $sebelum, $siklus, $total);
+            }
+
             foreach ($jalur as $aturan) {
                 if ($this->kandidat($aturan->role_id, $aturan->user_id, $pr)->isEmpty()) {
                     throw $this->galat("Belum ada approver Level {$aturan->level} ({$aturan->labelApprover()}) untuk cabang PR ini.");
                 }
             }
-
-            $sebelum = ['status' => $pr->status, 'total' => (float) $pr->total_estimasi];
-            $siklus = (int) $pr->siklus_approval + 1;
 
             foreach ($jalur as $indeks => $aturan) {
                 Approval::query()->create([
@@ -179,6 +185,85 @@ class ApprovalService
 
             return $pr->refresh();
         });
+    }
+
+    private function semuaLevelDikerjakanPengaju(Collection $jalur, PermintaanBarang $pr, User $user): bool
+    {
+        if ($jalur->isEmpty() || !$this->punyaAksesCabang($user, (int) $pr->cabang_id)) {
+            return false;
+        }
+
+        return $jalur->every(fn (AturanApproval $aturan) => $this->cocokSebagaiApprover($aturan, $user));
+    }
+
+    private function cocokSebagaiApprover(AturanApproval $aturan, User $user): bool
+    {
+        if (!$user->isSuperAdmin() && !$user->hasPermission('procurement.approval.approve')) {
+            return false;
+        }
+        if ($aturan->user_id) {
+            return $user->isSuperAdmin() || (int) $aturan->user_id === (int) $user->id;
+        }
+        if (!$aturan->role_id) {
+            return false;
+        }
+
+        return (int) $aturan->role_id === (int) $user->role_id || $user->isSuperAdmin();
+    }
+
+    private function setujuiOtomatis(
+        PermintaanBarang $pr,
+        User $user,
+        Collection $jalur,
+        array $sebelum,
+        int $siklus,
+        float $total
+    ): PermintaanBarang {
+        $catatan = 'Disetujui otomatis karena pengaju adalah approver untuk level ini.';
+
+        foreach ($jalur as $aturan) {
+            Approval::query()->create([
+                'dokumen_type' => self::TIPE,
+                'dokumen_id' => $pr->id,
+                'siklus' => $siklus,
+                'level' => $aturan->level,
+                'aturan_approval_id' => $aturan->id,
+                'role_id' => $aturan->role_id,
+                'approver_user_id' => $aturan->user_id,
+                'status' => Approval::DISETUJUI,
+                'approver_id' => $user->id,
+                'komentar' => $catatan,
+                'acted_at' => now(),
+            ]);
+        }
+
+        $pr->load('items');
+        foreach ($pr->items as $item) {
+            $item->update(['qty_disetujui' => $item->qtyEfektif()]);
+        }
+
+        $pr->update([
+            'status' => PermintaanBarang::STATUS_DISETUJUI,
+            'total_estimasi' => $total,
+            'siklus_approval' => $siklus,
+            'diajukan_at' => now(),
+        ]);
+
+        AuditLog::catat($pr, 'ajukan', $sebelum, [
+            'status' => $pr->status,
+            'total' => $total,
+            'jalur' => $jalur->map(fn ($a) => 'L' . $a->level . ':' . $a->labelApprover())->all(),
+            'otomatis' => true,
+        ], $catatan, $user);
+        AuditLog::catat($pr, 'setujui', null, [
+            'status' => $pr->status,
+            'level' => $jalur->pluck('level')->implode(','),
+            'otomatis' => true,
+        ], $catatan, $user);
+
+        $this->beritahuPemohon($pr, 'PR disetujui', "{$pr->nomor_permintaan} disetujui otomatis karena Anda approver untuk level ini.");
+
+        return $pr->refresh();
     }
 
     /**

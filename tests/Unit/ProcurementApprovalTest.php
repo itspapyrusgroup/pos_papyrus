@@ -251,13 +251,12 @@ class ProcurementApprovalTest extends TestCase
 
     public function test_pemohon_dan_approver_cabang_lain_tidak_boleh_menyetujui(): void
     {
-        $pemohonSpv = $this->user('SpvMerangkap', $this->roleSpv, [1]);
+        $pemohon = $this->user('Budi', $this->rolePemohon, [1]);
         $spvLain = $this->user('SpvCabang2', $this->roleSpv, [2]);
         $spvBenar = $this->user('SpvCabang1', $this->roleSpv, [1]);
 
-        $pr = $this->svc->ajukan($this->pr($pemohonSpv, 1000000), $pemohonSpv);
+        $pr = $this->svc->ajukan($this->pr($pemohon, 1000000), $pemohon);
 
-        $this->assertNull($this->svc->tugasUntuk($pr, $pemohonSpv), 'pemohon tidak boleh approve PR sendiri');
         $this->assertNull($this->svc->tugasUntuk($pr, $spvLain), 'approver cabang lain tidak boleh');
         $this->assertNotNull($this->svc->tugasUntuk($pr, $spvBenar));
     }
@@ -337,4 +336,38 @@ class ProcurementApprovalTest extends TestCase
         $this->assertSame('PR-2701-0001', $svc->nomorPr(new \DateTimeImmutable('2027-01-15')));
         $this->assertSame("PR-{$ym}-0003", $svc->nomorPr());
     }
+
+    public function test_pengaju_manager_area_disetujui_otomatis_jika_total_di_levelnya(): void
+    {
+        $approve = Permission::query()->where('kode', 'procurement.approval.approve')->firstOrFail();
+        $roleMgrArea = Role::query()->create(['nama' => 'Manager Area']);
+        $roleMgrArea->permissions()->attach($approve->id);
+        $mgrArea = $this->user('Mgr Area', $roleMgrArea, [1]);
+        AturanApproval::query()->where('level', 1)->update(['role_id' => $roleMgrArea->id, 'user_id' => $mgrArea->id]);
+
+        $pr = $this->svc->ajukan($this->pr($mgrArea, 3000000), $mgrArea);
+
+        $this->assertSame(PermintaanBarang::STATUS_DISETUJUI, $pr->status);
+        $approval = Approval::query()->where('dokumen_id', $pr->id)->firstOrFail();
+        $this->assertSame(Approval::DISETUJUI, $approval->status);
+        $this->assertSame((int) $mgrArea->id, (int) $approval->approver_id);
+        $this->assertEquals(10, (float) $pr->items()->first()->qty_disetujui);
+        $this->assertSame(['ajukan', 'setujui'], AuditLog::query()
+            ->where('entitas', 'permintaan_barang')->where('entitas_id', $pr->id)->orderBy('id')->pluck('aksi')->all());
+        $this->assertSame(1, $mgrArea->notifications()->count());
+    }
+
+    public function test_tidak_disetujui_otomatis_bila_jalur_masih_butuh_role_lain(): void
+    {
+        $this->user('Spv', $this->roleSpv, [1]);
+        $mgr = $this->user('Mgr', $this->roleMgr);
+        $this->user('Mgr Lain', $this->roleMgr);
+
+        $pr = $this->svc->ajukan($this->pr($mgr, 8000000), $mgr);
+
+        $this->assertSame('MENUNGGU_L1', $pr->status);
+        $this->assertSame(2, Approval::query()->where('dokumen_id', $pr->id)->count());
+        $this->assertSame(Approval::MENUNGGU, Approval::query()->where('dokumen_id', $pr->id)->where('level', 1)->value('status'));
+    }
 }
+
