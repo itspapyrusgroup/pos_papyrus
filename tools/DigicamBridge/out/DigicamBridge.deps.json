@@ -6,15 +6,15 @@
   "compilationOptions": {},
   "targets": {
     ".NETCoreApp,Version=v10.0": {
-      "NxTetherBridge/1.0.0": {
+      "DigicamBridge/1.0.0": {
         "runtime": {
-          "NxTetherBridge.dll": {}
+          "DigicamBridge.dll": {}
         }
       }
     }
   },
   "libraries": {
-    "NxTetherBridge/1.0.0": {
+    "DigicamBridge/1.0.0": {
       "type": "project",
       "serviceable": false,
       "sha512": ""

@@ -1821,7 +1821,7 @@ class TransaksiPenjualanController extends Controller
                                         'subtotal' => (float) $row->subtotal,
                                     ])->all();
                                 $promoBasis = array_merge($promoBasis, $this->buildItemPayload($validated['items'] ?? []));
-                                [, $promoDiskon] = $this->applyPromoToItemPayload(
+                                [, $promoDiskon, $promoDistribusiKeItem] = $this->applyPromoToItemPayload(
                                     $promoBasis,
                                     'VOUCHER',
                                     (string) $validated['promo_kode'],
@@ -1833,6 +1833,12 @@ class TransaksiPenjualanController extends Controller
                                         'promo_kode' => ['Voucher tidak valid untuk item/total KO ini atau diskonnya bernilai nol.'],
                                     ]);
                                 }
+                                // Voucher dihitung ulang terhadap seluruh item KO. Teruskan
+                                // hasilnya ke penyimpanan, sebab perhitungan awal hanya melihat
+                                // item baru (yang bisa kosong saat kasir hanya menambah pembayaran).
+                                $promoDiskonOrderLevel = $promoDistribusiKeItem
+                                    ? 0.0
+                                    : max((float) $promoDiskon, 0);
                             }
                             if (!empty($validated['tanggal_selesai'])) {
                                 $ko->update([
