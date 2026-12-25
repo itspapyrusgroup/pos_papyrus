@@ -1823,7 +1823,7 @@ class TransaksiPenjualanController extends Controller
                                         'subtotal' => (float) $row->subtotal,
                                     ])->all();
                                 $promoBasis = array_merge($promoBasis, $this->buildItemPayload($validated['items'] ?? []));
-                                [, $promoDiskon] = $this->applyPromoToItemPayload(
+                                [, $promoDiskon, $promoDistribusiKeItem] = $this->applyPromoToItemPayload(
                                     $promoBasis,
                                     'VOUCHER',
                                     (string) $validated['promo_kode'],

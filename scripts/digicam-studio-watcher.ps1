@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string] $SourceFolder,
 
@@ -10,7 +10,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$processNames = @('NXTether', 'NX Tether')
+$processNames = @('CameraControl', 'Digicam')
 $imageExtensions = @('.jpg', '.jpeg', '.png', '.tif', '.tiff', '.nef', '.nrw', '.heic')
 
 $source = (Resolve-Path -LiteralPath $SourceFolder).Path
@@ -30,25 +30,25 @@ $seen = [System.Collections.Generic.HashSet[string]]::new([System.StringComparer
 
 Write-Host "Memantau: $source"
 Write-Host "Folder KO: $koFolder"
-Write-Host 'Pemindahan hanya aktif ketika proses NX Tether berjalan. Tekan Ctrl+C untuk berhenti.'
+Write-Host 'Pemindahan hanya aktif ketika proses Digicam berjalan. Tekan Ctrl+C untuk berhenti.'
 
 while ($true) {
-    $nxtetherRunning = $false
+    $digicamRunning = $false
     foreach ($name in $processNames) {
         if (Get-Process -Name $name -ErrorAction SilentlyContinue) {
-            $nxtetherRunning = $true
+            $digicamRunning = $true
             break
         }
     }
 
-    if ($nxtetherRunning) {
+    if ($digicamRunning) {
         Get-ChildItem -LiteralPath $source -File -ErrorAction SilentlyContinue |
             Where-Object { $imageExtensions -contains $_.Extension.ToLowerInvariant() } |
             ForEach-Object {
                 $file = $_
                 if ($seen.Contains($file.FullName)) { return }
 
-                # NX Tether may still be writing the capture. Wait for its size and
+                # Digicam may still be writing the capture. Wait for its size and
                 # last-write timestamp to remain unchanged before moving it.
                 $first = Get-Item -LiteralPath $file.FullName -ErrorAction SilentlyContinue
                 if (-not $first) { return }

@@ -12,11 +12,11 @@ try
 catch (HttpListenerException ex)
 {
     Console.Error.WriteLine($"Tidak bisa membuka {prefix}: {ex.Message}");
-    Console.Error.WriteLine("Pastikan tidak ada NxTetherBridge lain yang sedang berjalan.");
+    Console.Error.WriteLine("Pastikan tidak ada DigicamBridge lain yang sedang berjalan.");
     return 1;
 }
 
-Console.WriteLine("NX Tether Bridge aktif di http://127.0.0.1:18765/status");
+Console.WriteLine("Digicam Bridge aktif di http://127.0.0.1:18765/status");
 Console.WriteLine("Biarkan jendela ini tetap terbuka saat halaman Studio digunakan.");
 
 while (listener.IsListening)
@@ -50,12 +50,12 @@ while (listener.IsListening)
         try
         {
             var name = p.ProcessName.Replace(" ", "", StringComparison.Ordinal).ToLowerInvariant();
-            return name is "nxtether" or "nxtether.exe";
+            return name is "cameracontrol" or "digicam";
         }
         catch { return false; }
         finally { p.Dispose(); }
     });
-    var payload = JsonSerializer.Serialize(new { ok = true, nxTetherRunning = running });
+    var payload = JsonSerializer.Serialize(new { ok = true, digicamRunning = running });
     var bytes = System.Text.Encoding.UTF8.GetBytes(payload);
     response.ContentType = "application/json; charset=utf-8";
     response.ContentLength64 = bytes.Length;
