@@ -71,6 +71,12 @@
     $fixedPaymentNet = (float) ($order?->pembayaran
         ->filter(fn ($payment) => (string) $payment->tipe === 'VOID' || (float) $payment->nominal < 0)
         ->sum('nominal') ?? 0);
+    $currentPromoSource = strtoupper((string) ($order?->promo_sumber ?? ''));
+    $currentPromoCode = (string) ($order?->promo_kode ?? '');
+    $currentVoucherSelection = $currentPromoSource === 'VOUCHER' && $currentPromoCode !== ''
+        ? $currentPromoCode
+        : '__KEEP__';
+    $selectedVoucher = old('voucher_kode', $currentVoucherSelection);
 @endphp
 <div class="page-breadcrumb d-none d-sm-flex align-items-center mb-3">
     <div class="breadcrumb-title pe-3">POS</div>
@@ -170,7 +176,7 @@
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">No KO</label>
-                                <input type="text" class="form-control koreksi-readonly" value="{{ $order->kantongOrder?->nomor_ko ?? '-' }}" readonly>
+                                <input type="text" name="no_ko" class="form-control" value="{{ old('no_ko', $order->kantongOrder?->nomor_ko ?? '') }}" maxlength="30" required @disabled(!$canUpdate)>
                             </div>
                             <div class="col-md-4">
                                 <label class="form-label">Status Bayar</label>
@@ -257,6 +263,24 @@
                             <div class="col-md-12">
                                 <label class="form-label">Catatan Transaksi</label>
                                 <textarea name="catatan" class="form-control" rows="3">{{ old('catatan', $order->catatan) }}</textarea>
+                            </div>
+                            <div class="col-md-12">
+                                <label class="form-label">Voucher</label>
+                                <select name="voucher_kode" id="voucher_kode" class="form-select" @disabled(!$canUpdate)>
+                                    <option value="__KEEP__" data-kind="keep" data-discount="{{ (float) ($order->diskon_otomatis ?? 0) }}" @selected($selectedVoucher === '__KEEP__')>
+                                        Pertahankan promosi saat ini{{ $currentPromoCode !== '' ? ' (' . $currentPromoCode . ')' : ' (tanpa voucher)' }}
+                                    </option>
+                                    <option value="__REMOVE__" data-kind="remove" @selected($selectedVoucher === '__REMOVE__')>Hapus voucher/promosi</option>
+                                    @foreach($voucherOptions as $voucherOption)
+                                        @if($voucherOption['layak'] ?? false)
+                                            <option value="{{ $voucherOption['kode'] }}" data-kind="voucher" data-tipe="{{ $voucherOption['tipe_diskon'] }}" data-nilai="{{ $voucherOption['nilai_diskon'] }}" data-minimum="{{ $voucherOption['minimum_pembelian'] }}" @selected($selectedVoucher === $voucherOption['kode'])>
+                                                {{ $voucherOption['kode'] }} — {{ $voucherOption['nama'] }} (diskon {{ $voucherOption['tipe_diskon'] === 'PERSEN' ? number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') . '%' : 'Rp ' . number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') }})
+                                            </option>
+                                        @endif
+                                    @endforeach
+                                </select>
+                                <div class="form-text">Voucher baru hanya tersedia jika aktif dan memenuhi syarat cabang, minimum belanja, jadwal, serta kuota.</div>
+                                <div class="small text-primary mt-1">Potongan voucher: <strong id="summary_voucher_discount">Rp 0</strong></div>
                             </div>
                             @if($booking)
                                 <div class="col-md-6">
@@ -661,6 +685,23 @@
                 }
             });
 
+            const voucherSelect = document.getElementById('voucher_kode');
+            const voucherOption = voucherSelect?.selectedOptions?.[0];
+            let voucherDiscount = 0;
+            if (voucherOption?.dataset.kind === 'keep') {
+                voucherDiscount = Math.min(totalItem, Math.max(0, toNumber(voucherOption.dataset.discount)));
+            } else if (voucherOption?.dataset.kind === 'voucher') {
+                const minimum = Math.max(0, toNumber(voucherOption.dataset.minimum));
+                if (totalItem >= minimum) {
+                    const value = Math.max(0, toNumber(voucherOption.dataset.nilai));
+                    voucherDiscount = voucherOption.dataset.tipe === 'PERSEN'
+                        ? totalItem * value / 100
+                        : value;
+                    voucherDiscount = Math.min(voucherDiscount, totalItem);
+                }
+            }
+            totalItem = Math.max(totalItem - voucherDiscount, 0);
+
             form.querySelectorAll('.payment-nominal').forEach(function (input) {
                 const row = input.closest('tr');
                 const deleteInput = row?.querySelector('.payment-delete');
@@ -678,8 +719,10 @@
             const cashbackEl = document.getElementById('summary_cashback');
             const cashbackRow = document.getElementById('summary_cashback_row');
             const balanceEl = document.getElementById('summary_balance');
+            const voucherDiscountEl = document.getElementById('summary_voucher_discount');
 
             if (totalItemEl) totalItemEl.textContent = formatRupiah(totalItem);
+            if (voucherDiscountEl) voucherDiscountEl.textContent = formatRupiah(voucherDiscount);
             if (paidTotalEl) paidTotalEl.textContent = formatRupiah(paidTotal);
             if (cashbackEl) cashbackEl.textContent = formatRupiah(cashback);
             if (cashbackRow) cashbackRow.style.display = cashback > 0 ? 'flex' : 'none';
@@ -693,7 +736,7 @@
         });
 
         form.addEventListener('change', function (event) {
-            if (event.target.matches('.item-delete')) {
+            if (event.target.matches('.item-delete, #voucher_kode')) {
                 recalcSummary();
             }
             if (event.target.matches('.payment-delete')) {
