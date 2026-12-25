@@ -9,6 +9,8 @@
     @endif
   </div>
 
+  @include('procurement.pr._tabs')
+
   @php
     $chips = ['' => 'Semua PR', 'MENUNGGU' => 'Menunggu Approval', 'DISETUJUI' => 'Disetujui', 'SEBAGIAN_PO' => 'Sebagian di-PO', 'SELESAI_PO' => 'Selesai di-PO', 'REVISI' => 'Revisi', 'DITOLAK' => 'Ditolak', 'DRAFT' => 'Draft'];
     $rp = fn ($n) => 'Rp ' . number_format((float) $n, 0, ',', '.');
