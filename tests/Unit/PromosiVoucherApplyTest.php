@@ -243,11 +243,17 @@ class PromosiVoucherApplyTest extends TestCase
             ['jenis_item' => 'PAKET', 'produk_id' => null, 'paket_id' => 10, 'qty' => 1, 'harga' => 300000, 'diskon' => 0, 'subtotal' => 300000],
         ];
 
-        [, $diskonTransaksi] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
-        [, $diskonInputOrder] = $this->apply('input-order', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+        [$itemsTransaksi, $diskonTransaksi, $distribusiTransaksi] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+        [$itemsInputOrder, $diskonInputOrder, $distribusiInputOrder] = $this->apply('input-order', $items, 'VOU-TEST', $this->jamSekarang(), 1);
 
         $this->assertSame(20000.0, $diskonTransaksi);
         $this->assertSame(20000.0, $diskonInputOrder);
+        $this->assertTrue($distribusiTransaksi);
+        $this->assertTrue($distribusiInputOrder);
+        $this->assertSame(20000.0, (float) $itemsTransaksi[0]['diskon']);
+        $this->assertSame(180000.0, (float) $itemsTransaksi[0]['subtotal']);
+        $this->assertSame(0.0, (float) $itemsTransaksi[1]['diskon']);
+        $this->assertSame(0.0, (float) $itemsInputOrder[1]['diskon']);
     }
 
     public function test_voucher_produk_tidak_ada_di_keranjang_menghasilkan_diskon_nol(): void
@@ -309,10 +315,13 @@ class PromosiVoucherApplyTest extends TestCase
 
         $this->assertSame(20000.0, $diskonTransaksi);
         $this->assertSame(20000.0, $diskonInput);
-        $this->assertFalse($distribusiTransaksi);
-        $this->assertFalse($distribusiInput);
-        $this->assertSame(0.0, (float) $itemsTransaksi[0]['diskon']);
-        $this->assertSame(0.0, (float) $itemsInput[0]['diskon']);
+        $this->assertTrue($distribusiTransaksi);
+        $this->assertTrue($distribusiInput);
+        $this->assertSame(20000.0, (float) $itemsTransaksi[0]['diskon']);
+        $this->assertSame(180000.0, (float) $itemsTransaksi[0]['subtotal']);
+        $this->assertSame(20000.0, (float) $itemsInput[0]['diskon']);
+        $this->assertSame(0.0, (float) $itemsTransaksi[1]['diskon']);
+        $this->assertSame(0.0, (float) $itemsTransaksi[2]['diskon']);
     }
 
     public function test_voucher_produk_dan_paket_berlaku_menjumlahkan_item_yang_cocok(): void
@@ -327,9 +336,13 @@ class PromosiVoucherApplyTest extends TestCase
             ['jenis_item' => 'PRODUK', 'produk_id' => 2, 'paket_id' => null, 'qty' => 1, 'harga' => 500000, 'diskon' => 0, 'subtotal' => 500000],
         ];
 
-        [, $diskon] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+        [$hasil, $diskon, $distribusi] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
 
         $this->assertSame(30000.0, $diskon);
+        $this->assertTrue($distribusi);
+        $this->assertSame(10000.0, (float) $hasil[0]['diskon']);
+        $this->assertSame(20000.0, (float) $hasil[1]['diskon']);
+        $this->assertSame(0.0, (float) $hasil[2]['diskon']);
     }
 
     public function test_voucher_legacy_cabang_id_tanpa_pivot_tetap_diterapkan(): void

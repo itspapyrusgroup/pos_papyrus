@@ -1054,16 +1054,18 @@ class InputOrderController extends Controller
             return [$items, 0.0, false];
         }
 
-        if ($promoSumber !== 'OTOMATIS' || empty($eligiblePaketIds)) {
+        if (empty($eligiblePaketIds) && empty($eligibleProdukIds)) {
             return [$items, max($diskonTotal, 0), false];
         }
 
         $eligibleIndexes = [];
         foreach ($items as $idx => $item) {
-            if (($item['jenis_item'] ?? null) === 'PAKET'
-                && in_array((int) ($item['paket_id'] ?? 0), $eligiblePaketIds, true)
-                && (float) ($item['subtotal'] ?? 0) > 0
-            ) {
+            $jenis = $item['jenis_item'] ?? null;
+            $cocok = ($jenis === 'PAKET'
+                    && in_array((int) ($item['paket_id'] ?? 0), $eligiblePaketIds, true))
+                || ($jenis === 'PRODUK'
+                    && in_array((int) ($item['produk_id'] ?? 0), $eligibleProdukIds, true));
+            if ($cocok && (float) ($item['subtotal'] ?? 0) > 0) {
                 $eligibleIndexes[] = $idx;
             }
         }

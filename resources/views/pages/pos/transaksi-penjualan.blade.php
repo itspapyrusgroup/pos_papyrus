@@ -709,61 +709,101 @@
         const searchCache = new Map();
         function normalizeRowDiscountFromPromo() {
             $('#product-table-body tr').each(function () {
-                if ($(this).find('td[colspan]').length || isExistingRow(this)) return;
+                if ($(this).find('td[colspan]').length) return;
                 const $row = $(this);
+                if (isExistingRow(this)) {
+                    const metrics = calculateExistingRowMetrics(this);
+                    $row.find('.item-diskon').val(formatCurrencyInput(metrics.diskonBaru));
+                    $row.find('.item-subtotal').text(formatRupiah(metrics.subtotalBaru));
+                    $row.attr('data-promo-discount', '0');
+                    return;
+                }
+                const promoD = Math.max(parseFloat($row.attr('data-promo-discount') || '0') || 0, 0);
+                if (promoD > 0 && $row.attr('data-promo-in-input') === '1') {
+                    const currentDisplay = Math.max(parseCurrencyInput($row.find('.item-diskon').val()), 0);
+                    $row.find('.item-diskon').val(formatCurrencyInput(Math.max(currentDisplay - promoD, 0)));
+                }
                 $row.attr('data-promo-discount', '0');
+                $row.removeAttr('data-promo-in-input');
                 updateRowSubtotal($row);
             });
         }
         function applyPromoDiscountToRows() {
             normalizeRowDiscountFromPromo();
             if (!selectedPromo) return;
-            // Voucher selalu order-level; hanya promo OTOMATIS per paket yang didistribusikan ke baris.
-            if (String(selectedPromo.sumber || '').toUpperCase() !== 'OTOMATIS') return;
+            const sumber = String(selectedPromo.sumber || '').toUpperCase();
+            const allowedProduk = Array.isArray(selectedPromo.produk_ids) ? selectedPromo.produk_ids.map(id => String(id)) : [];
+            const allowedPaket = Array.isArray(selectedPromo.paket_ids) ? selectedPromo.paket_ids.map(id => String(id)) : [];
+            const punyaBatasan = allowedProduk.length > 0 || allowedPaket.length > 0;
+            // Voucher tanpa batasan tetap order-level; voucher dengan produk/paket didistribusikan ke baris.
+            if (sumber === 'VOUCHER' && !punyaBatasan) return;
+            if (sumber === 'OTOMATIS' && allowedPaket.length === 0) return;
+            if (sumber !== 'VOUCHER' && sumber !== 'OTOMATIS') return;
 
-            const promoTotal = Math.max(parseFloat(selectedPromo.diskon_hitung || 0), 0);
+            const promoTotal = getPromoDiscount(getPromoBasisTotal());
             if (promoTotal <= 0) return;
-
-            const eligiblePaketIds = Array.isArray(selectedPromo.paket_ids)
-                ? selectedPromo.paket_ids.map(id => parseInt(id, 10)).filter(id => id > 0)
-                : [];
-
-            // Diskon general (eligiblePaketIds kosong): TIDAK distribusikan ke baris.
-            // Diskon langsung dipotong dari total transaksi (order-level).
-            if (eligiblePaketIds.length === 0) return;
 
             const eligibleRows = [];
             $('#product-table-body tr').each(function () {
-                if ($(this).find('td[colspan]').length || isExistingRow(this)) return;
+                if ($(this).find('td[colspan]').length) return;
                 const $row = $(this);
-                const itemType = String($row.data('item-type') || '');
-                const itemId = parseInt($row.data('item-id') || 0, 10);
-                if (itemType !== 'PAKET' || !eligiblePaketIds.includes(itemId)) return;
+                const existing = isExistingRow(this);
+                if (existing && sumber !== 'VOUCHER') return;
 
-                const harga = parseCurrencyInput($row.find('.item-harga').val());
-                const qty = parseFloat($row.find('.item-qty').val()) || 0;
-                const manualDiscount = getManualRowDiscount($row);
-                const rowNet = Math.max((harga * qty) - manualDiscount, 0);
+                let jenis = '';
+                let itemId = '';
+                let rowNet = 0;
+                let manualDiscount = 0;
+                if (existing) {
+                    const existingId = parseInt($row.data('existing-id') || 0, 10);
+                    const saved = (koState.order?.items || []).find(item => parseInt(item.id, 10) === existingId);
+                    if (!saved) return;
+                    jenis = String(saved.jenis_item || '').toUpperCase();
+                    itemId = jenis === 'PAKET' ? String(saved.paket_id || '') : String(saved.produk_id || '');
+                    const metrics = calculateExistingRowMetrics(this);
+                    rowNet = Math.max(metrics.subtotalBaru, 0);
+                    manualDiscount = Math.max(metrics.diskonBaru, 0);
+                } else {
+                    jenis = String($row.data('item-type') || '').toUpperCase();
+                    itemId = String($row.data('item-id') || '');
+                    const harga = parseCurrencyInput($row.find('.item-harga').val());
+                    const qty = parseFloat($row.find('.item-qty').val()) || 0;
+                    manualDiscount = getManualRowDiscount($row);
+                    rowNet = Math.max((harga * qty) - manualDiscount, 0);
+                }
                 if (rowNet <= 0) return;
-                eligibleRows.push({ row: $row, rowNet, manualDiscount });
+                const cocok = (jenis === 'PRODUK' && allowedProduk.includes(itemId))
+                    || (jenis === 'PAKET' && allowedPaket.includes(itemId));
+                if (!cocok) return;
+                eligibleRows.push({ row: $row, existing, rowNet, manualDiscount, jenis });
             });
             if (!eligibleRows.length) return;
 
             const totalEligible = eligibleRows.reduce((sum, item) => sum + item.rowNet, 0);
-            let remaining = Math.min(promoTotal, totalEligible);
+            let remaining = roundMoney(Math.min(promoTotal, totalEligible));
             eligibleRows.forEach((item, idx) => {
                 let allocation = 0;
                 if (idx === eligibleRows.length - 1) {
                     allocation = remaining;
                 } else if (totalEligible > 0) {
-                    allocation = promoTotal * (item.rowNet / totalEligible);
-                    allocation = Math.min(allocation, remaining);
+                    allocation = roundMoney(promoTotal * (item.rowNet / totalEligible));
                 }
-                allocation = Math.min(allocation, item.rowNet);
-                remaining -= allocation;
+                allocation = roundMoney(Math.min(Math.max(allocation, 0), item.rowNet, remaining));
+                remaining = roundMoney(Math.max(remaining - allocation, 0));
+                if (allocation <= 0) return;
 
                 item.row.attr('data-promo-discount', String(allocation));
-                updateRowSubtotal(item.row);
+                if (item.existing) {
+                    const metrics = calculateExistingRowMetrics(item.row);
+                    item.row.find('.item-diskon').val(formatCurrencyInput(roundMoney(metrics.diskonBaru + allocation)));
+                    item.row.find('.item-subtotal').text(formatRupiah(Math.max(metrics.subtotalBaru - allocation, 0)));
+                } else {
+                    if (String(item.row.find('.item-diskon-type').val() || '') === 'NOMINAL') {
+                        item.row.attr('data-promo-in-input', '1');
+                        item.row.find('.item-diskon').val(formatCurrencyInput(roundMoney(item.manualDiscount + allocation)));
+                    }
+                    updateRowSubtotal(item.row);
+                }
             });
         }
 
@@ -782,7 +822,11 @@
         }
         function getManualRowDiscount(row) {
             const $row = $(row);
-            const value = Math.max(parseCurrencyInput($row.find('.item-diskon').val()), 0);
+            const rawValue = Math.max(parseCurrencyInput($row.find('.item-diskon').val()), 0);
+            const promoInInput = $row.attr('data-promo-in-input') === '1'
+                ? Math.max(parseFloat($row.attr('data-promo-discount') || '0') || 0, 0)
+                : 0;
+            const value = Math.max(rawValue - promoInInput, 0);
             const gross = Math.max(parseCurrencyInput($row.find('.item-harga').val()) * (parseFloat($row.find('.item-qty').val()) || 0), 0);
             return Math.min($row.find('.item-diskon-type').val() === 'PERSEN' ? gross * value / 100 : value, gross);
         }

@@ -88,14 +88,23 @@
             ->sortBy(fn ($payment) => optional($payment->tanggal_bayar)?->timestamp ?? 0)
             ->values();
         $receiptPrintedAt = $paymentsSorted->last()?->tanggal_bayar ?? $order->created_at;
-        $diskonItemTotal = (float) $activeItems->sum('diskon');
-        $diskonPromoTotal = max(0, ($subtotalBruto - $diskonItemTotal) - (float) $order->total);
+        $totalDiskonItem = (float) $activeItems->sum('diskon');
+        $diskonPromoOrderLevel = max(0, ($subtotalBruto - $totalDiskonItem) - (float) $order->total);
 
         $promoLines = collect(explode("\n", (string) ($order->catatan ?? '')))
             ->map(fn ($line) => trim((string) $line))
             ->filter(fn ($line) => str_starts_with($line, 'Promo dipakai:'))
             ->values();
         $promoInfo = $promoLines->last();
+
+        $promoNominal = 0.0;
+        if ($promoInfo && preg_match('/diskon Rp\s*([\d\.]+)/i', $promoInfo, $match)) {
+            $promoNominal = (float) str_replace('.', '', $match[1]);
+        }
+        $sisaPromoSetelahOrderLevel = max(0, $promoNominal - $diskonPromoOrderLevel);
+        $diskonPromoItem = min($sisaPromoSetelahOrderLevel, $totalDiskonItem);
+        $diskonItemTotal = max(0, $totalDiskonItem - $diskonPromoItem);
+        $diskonPromoTotal = max(0, $diskonPromoOrderLevel + $diskonPromoItem);
 
         $kasirList = collect();
         if ($order->shift_kasir_id && $order->kasir?->name) {
@@ -165,6 +174,12 @@
                 <span class="num">{{ number_format((float) $item->qty, 0, ',', '.') }} x {{ number_format((float) $item->harga, 0, ',', '.') }}</span>
                 <span class="num">{{ number_format($subtotal, 0, ',', '.') }}</span>
             </div>
+            @if((float) $item->diskon > 0)
+            <div class="row muted">
+                <span>&nbsp;&nbsp;Diskon</span>
+                <span class="num">- {{ number_format((float) $item->diskon, 0, ',', '.') }}</span>
+            </div>
+            @endif
             @endif
         @endforeach
 
