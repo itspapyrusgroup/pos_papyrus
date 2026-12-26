@@ -937,6 +937,7 @@ class TransaksiPenjualanController extends Controller
         $cabangId = $this->resolveCabangFilter($request);
 
         $query = BookingStudio::query()
+            ->where('status', '!=', 'CHECKED_IN')
             ->with([
                 'pelanggan:id,nama',
                 'cabang:id,nama',
