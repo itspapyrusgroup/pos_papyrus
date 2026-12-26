@@ -65,10 +65,7 @@ class PromoKetersediaan
                     $alasan[] = 'minimum pembelian Rp ' . number_format($minimum, 0, ',', '.');
                 }
 
-                $diskon = $item->tipe_diskon === 'PERSEN'
-                    ? ($subtotal * ((float) $item->nilai_diskon / 100))
-                    : (float) $item->nilai_diskon;
-                $diskon = min($diskon, max($subtotal, 0));
+                $diskon = $item->hitungDiskon($subtotal);
 
                 if (empty($alasan) && $diskon <= 0) {
                     $alasan[] = 'nilai diskon nihil untuk subtotal saat ini';
@@ -80,6 +77,7 @@ class PromoKetersediaan
                     'sumber' => 'VOUCHER',
                     'tipe_diskon' => $item->tipe_diskon,
                     'nilai_diskon' => (float) $item->nilai_diskon,
+                    'maksimum_diskon' => $item->maksimum_diskon !== null ? (float) $item->maksimum_diskon : null,
                     'diskon_hitung' => $diskon,
                     'minimum_pembelian' => $minimum,
                     'layak' => empty($alasan),

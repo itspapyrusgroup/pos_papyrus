@@ -16,6 +16,7 @@ class VoucherPromosi extends Model
         'nama',
         'tipe_diskon',
         'nilai_diskon',
+        'maksimum_diskon',
         'minimum_pembelian',
         'cabang_id',
         'aktif_mulai',
@@ -40,6 +41,21 @@ class VoucherPromosi extends Model
     public function cabang()
     {
         return $this->belongsTo(Cabang::class, 'cabang_id');
+    }
+
+    public function hitungDiskon(float $subtotalEligible): float
+    {
+        $subtotal = max($subtotalEligible, 0);
+        $diskon = $this->tipe_diskon === 'PERSEN'
+            ? ($subtotal * ((float) $this->nilai_diskon / 100))
+            : (float) $this->nilai_diskon;
+
+        $maksimum = $this->maksimum_diskon !== null ? (float) $this->maksimum_diskon : null;
+        if ($maksimum !== null && $maksimum > 0) {
+            $diskon = min($diskon, $maksimum);
+        }
+
+        return round(max(min($diskon, $subtotal), 0), 2);
     }
 
     public function cabangs()

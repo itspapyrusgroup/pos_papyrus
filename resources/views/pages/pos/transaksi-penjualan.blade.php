@@ -765,9 +765,18 @@
             });
         }
 
-        function formatRupiah(v) {
+        function roundMoney(v) {
             const n = parseFloat(v || 0);
-            return 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+            if (!Number.isFinite(n)) return 0;
+            return Math.round((n + Number.EPSILON) * 100) / 100;
+        }
+        function formatRupiah(v) {
+            const n = roundMoney(v);
+            const isInteger = Math.abs(n - Math.round(n)) < 0.0000001;
+            return 'Rp ' + new Intl.NumberFormat('id-ID', {
+                minimumFractionDigits: isInteger ? 0 : 2,
+                maximumFractionDigits: 2
+            }).format(n);
         }
         function getManualRowDiscount(row) {
             const $row = $(row);
@@ -856,6 +865,21 @@
                 minimumFractionDigits: isInteger ? 0 : 2,
                 maximumFractionDigits: 2
             }).format(num);
+        }
+        function formatPaymentCurrencyLive(el) {
+            if (!el) return;
+            const raw = String(el.value || '').replace(/[^\d,]/g, '');
+            if (!raw) {
+                el.value = '';
+                return;
+            }
+            const hasDecimal = raw.includes(',');
+            const parts = raw.split(',');
+            let intDigits = (parts[0] || '').replace(/\D/g, '');
+            const decDigits = hasDecimal ? (parts.slice(1).join('') || '').replace(/\D/g, '').slice(0, 2) : '';
+            if (intDigits === '' && hasDecimal) intDigits = '0';
+            const formattedInt = intDigits === '' ? '' : new Intl.NumberFormat('id-ID').format(parseInt(intDigits, 10));
+            el.value = hasDecimal ? `${formattedInt || '0'},${decDigits}` : formattedInt;
         }
         function formatRupiahLive(el) {
             if (!el) return;
@@ -1050,7 +1074,9 @@
                 const line = (h * q) - d;
                 $(this).find('.item-subtotal').text(formatRupiah(line));
             });
-            return { subtotal, diskonItem, netItem: Math.max(subtotal - diskonItem, 0) };
+            subtotal = roundMoney(subtotal);
+            diskonItem = roundMoney(diskonItem);
+            return { subtotal, diskonItem, netItem: roundMoney(Math.max(subtotal - diskonItem, 0)) };
         }
         function calculateExistingRowMetrics(rowEl) {
             const $row = $(rowEl);
@@ -1089,7 +1115,7 @@
                 netDelta += metrics.netDelta;
             });
 
-            return { grossDelta, discountDelta, netDelta };
+            return { grossDelta: roundMoney(grossDelta), discountDelta: roundMoney(discountDelta), netDelta: roundMoney(netDelta) };
         }
         function updateRowSubtotal(rowEl) {
             const tr = $(rowEl);
@@ -1110,30 +1136,50 @@
             const newSub = Math.max((harga * qty) - diskon, 0);
             tr.find('.item-subtotal').text(formatRupiah(newSub));
         }
+        function computePromoDiscountFromMeta(promo, basis) {
+            if (!promo) return 0;
+            const net = Math.max(roundMoney(basis), 0);
+            const minimum = Math.max(parseFloat(promo.minimum_pembelian || 0), 0);
+            if (net < minimum) return 0;
+            const tipe = String(promo.tipe_diskon || '').toUpperCase();
+            const nilai = Math.max(parseFloat(promo.nilai_diskon || 0), 0);
+            let discount = tipe === 'PERSEN' ? net * nilai / 100 : nilai;
+            const maximum = promo.maksimum_diskon !== null && promo.maksimum_diskon !== undefined && promo.maksimum_diskon !== ''
+                ? Math.max(parseFloat(promo.maksimum_diskon), 0)
+                : 0;
+            if (maximum > 0) {
+                discount = Math.min(discount, maximum);
+            }
+            return roundMoney(Math.min(Math.max(discount, 0), net));
+        }
         function getPromoDiscount(netItem) {
             if (!selectedPromo) return 0;
-            return Math.min(parseFloat(selectedPromo.diskon_hitung || 0), netItem);
+            const basis = Math.max(roundMoney(netItem), 0);
+            // Promo otomatis per paket punya basis khusus paket; gunakan hasil server
+            // sampai daftar promo di-refresh untuk item terbaru.
+            if (String(selectedPromo.sumber || '').toUpperCase() === 'OTOMATIS'
+                && Array.isArray(selectedPromo.paket_ids)
+                && selectedPromo.paket_ids.length > 0) {
+                return roundMoney(Math.min(Math.max(parseFloat(selectedPromo.diskon_hitung || 0), 0), basis));
+            }
+            return computePromoDiscountFromMeta(selectedPromo, basis);
         }
-        // Promo distribusi-per-paket (OTOMATIS dengan paket_ids) mengurangi subtotal baris,
-        // sehingga tidak boleh dipotong lagi sebagai diskon order-level di proyeksi total.
+        // Promo distribusi-per-paket (OTOMATIS dengan paket_ids) mengurangi subtotal baris.
         function isPromoDistribusiKeBaris() {
             return !!selectedPromo
                 && selectedPromo.sumber === 'OTOMATIS'
                 && Array.isArray(selectedPromo.paket_ids)
                 && selectedPromo.paket_ids.length > 0;
         }
-        function getPromoOrderLevelDiscount() {
-            return isPromoDistribusiKeBaris() ? 0 : getPromoDiscount(getPromoBasisTotal());
-        }
         function getPromoBasisTotal() {
             const calc = getSubtotals();
             const adjustments = getExistingItemAdjustments();
             const savedItemsNet = (koState.order?.items || []).reduce((sum, item) => sum + Math.max(parseFloat(item.subtotal || 0), 0), 0);
-            const savedNet = Math.max(savedItemsNet + adjustments.netDelta, 0);
-            return koState.canAdd ? savedNet + calc.netItem : calc.netItem;
+            const savedNet = Math.max(roundMoney(savedItemsNet + adjustments.netDelta), 0);
+            return roundMoney(koState.canAdd ? savedNet + calc.netItem : calc.netItem);
         }
         function getTotalPaymentAmount() {
-            return pendingPayments.reduce((sum, row) => sum + Math.max(parseFloat(row.nominal || 0), 0), 0);
+            return roundMoney(pendingPayments.reduce((sum, row) => sum + Math.max(parseFloat(row.nominal || 0), 0), 0));
         }
         function getPaymentMethodName(metodeId) {
             return ($('#payment-modal-method option[value="' + metodeId + '"]').text() || '-').trim();
@@ -1147,14 +1193,14 @@
         }
         function getRemainingBillAmount() {
             const projection = getKoPaymentProjection();
-            return Math.max(parseFloat(projection.totalTagihan || 0) - parseFloat(projection.totalPayments || 0), 0);
+            return roundMoney(Math.max(parseFloat(projection.totalTagihan || 0) - parseFloat(projection.totalPayments || 0), 0));
         }
         function refreshPaymentModalMeta() {
             const remaining = getRemainingBillAmount();
-            const typedAmount = Math.max(parseCurrencyInput($('#payment-modal-amount').val()), 0);
+            const typedAmount = roundMoney(Math.max(parseCurrencyInput($('#payment-modal-amount').val()), 0));
             const methodMeta = getSelectedPaymentMethodMeta();
-            const amountPaid = Math.min(typedAmount, remaining);
-            const amountChange = Math.max(typedAmount - remaining, 0);
+            const amountPaid = roundMoney(Math.min(typedAmount, remaining));
+            const amountChange = roundMoney(Math.max(typedAmount - remaining, 0));
 
             $('#btn-fill-billing').prop('disabled', remaining <= 0);
             $('#payment-modal-copy-note').text(
@@ -1199,16 +1245,18 @@
             const calc = getSubtotals();
             const existingAdjustments = getExistingItemAdjustments();
             const promoDisc = getPromoDiscount(getPromoBasisTotal());
-            const savedPromo = Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0);
-            // Promo baru menggantikan diskon order-level lama
-            const promoTarget = selectedPromo ? getPromoOrderLevelDiscount() : savedPromo;
-            const totalTambahan = (calc.netItem + existingAdjustments.netDelta) - (promoTarget - savedPromo);
-            const existingBalance = Math.max(parseFloat(koState.order?.balance || 0), 0);
-            const totalPayments = Math.max(getTotalPaymentAmount(), 0);
-            const totalTagihan = koState.canAdd
+            const savedPromo = roundMoney(Math.max(parseFloat(koState.order?.diskon_otomatis || 0), 0));
+            // Promo baru menggantikan diskon order-level lama. Promo yang
+            // didistribusikan ke baris juga sudah dikeluarkan dari calc.netItem,
+            // jadi potong sekali di sini agar total tagihan tidak double-count.
+            const promoTarget = selectedPromo ? promoDisc : savedPromo;
+            const totalTambahan = roundMoney((calc.netItem + existingAdjustments.netDelta) - (promoTarget - savedPromo));
+            const existingBalance = roundMoney(Math.max(parseFloat(koState.order?.balance || 0), 0));
+            const totalPayments = roundMoney(Math.max(getTotalPaymentAmount(), 0));
+            const totalTagihan = roundMoney(koState.canAdd
                 ? Math.max(existingBalance + totalTambahan, 0)
-                : Math.max(totalTambahan, 0);
-            const estimated = Math.max(totalTagihan - totalPayments, 0);
+                : Math.max(totalTambahan, 0));
+            const estimated = roundMoney(Math.max(totalTagihan - totalPayments, 0));
 
             return { calc, existingAdjustments, promoDisc, totalTambahan, existingBalance, totalPayments, totalTagihan, estimated };
         }
@@ -1244,6 +1292,20 @@
                 isSettled: false
             };
         }
+        function refreshKoBannerInfo(projection, statusMeta) {
+            if (!(koState.exists && koState.canAdd)) return;
+            const noKoLabel = koState.order?.nomor_ko || ($('#no_ko').val() || '-');
+            const deadlineLabel = koState.order?.tanggal_selesai || '-';
+            let infoSisa = `Sisa sebelumnya: ${formatRupiah(projection.existingBalance)}.`;
+            if (projection.totalTagihan > 0 && projection.totalPayments > 0) {
+                infoSisa += statusMeta.isSettled
+                    ? ' Pembayaran saat ini menutup seluruh tagihan (pelunasan).'
+                    : ` Estimasi sisa setelah bayar sekarang: ${formatRupiah(projection.estimated)}.`;
+            } else if (projection.existingBalance <= 0) {
+                infoSisa += ' Order sebelumnya sudah lunas.';
+            }
+            renderKoBanner('success', `KO ditemukan (${noKoLabel}). Deadline: ${deadlineLabel}. ${infoSisa}`);
+        }
         function refreshSummary() {
             const projection = getKoPaymentProjection();
             const { calc, existingAdjustments, promoDisc, totalTambahan, existingBalance, estimated } = projection;
@@ -1277,6 +1339,7 @@
             } else {
                 $('#promo-selected-text').text('Belum ada promosi dipilih.');
             }
+            refreshKoBannerInfo(projection, statusMeta);
             refreshPaymentModalMeta();
         }
         function resetTableIfEmpty() {
@@ -1722,19 +1785,6 @@
                                 }
                             });
                         }
-                        const projection = getKoPaymentProjection();
-                        const statusMeta = getPaymentStatusMeta(projection);
-                        const noKoLabel = koState.order?.nomor_ko || ($('#no_ko').val() || '-');
-                        const deadlineLabel = koState.order?.tanggal_selesai || '-';
-                        let infoSisa = `Sisa sebelumnya: ${formatRupiah(projection.existingBalance)}.`;
-                        if (projection.totalTagihan > 0 && projection.totalPayments > 0) {
-                            infoSisa += statusMeta.isSettled
-                                ? ' Pembayaran saat ini menutup seluruh tagihan (pelunasan).'
-                                : ` Estimasi sisa setelah bayar sekarang: ${formatRupiah(projection.estimated)}.`;
-                        } else if (projection.existingBalance <= 0) {
-                            infoSisa += ' Order sebelumnya sudah lunas.';
-                        }
-                        renderKoBanner('success', `KO ditemukan (${noKoLabel}). Deadline: ${deadlineLabel}. ${infoSisa}`);
                         $('#ko-existing-items').text('Item existing: ' + (koState.order.items || []).map(x => `${x.nama} x${x.qty}`).slice(0, 6).join(', '));
                         $('#customer_name').val(koState.order.pelanggan?.nama || '');
                         $('#phone').val(koState.order.pelanggan?.no_hp || '');
@@ -2628,7 +2678,7 @@
                 refreshSummary();
             });
             $('#payment-modal-amount').on('input', function () {
-                formatRupiahLive(this);
+                formatPaymentCurrencyLive(this);
                 refreshPaymentModalMeta();
             });
             $('#payment-modal-amount').on('keydown', function (e) {
@@ -2830,7 +2880,7 @@
             });
             $('#btn-add-payment').on('click', function () {
                 const metodeId = parseInt($('#payment-modal-method').val() || 0, 10);
-                const nominalInput = Math.max(parseCurrencyInput($('#payment-modal-amount').val()), 0);
+                const nominalInput = roundMoney(Math.max(parseCurrencyInput($('#payment-modal-amount').val()), 0));
                 const remaining = getRemainingBillAmount();
                 const methodMeta = getSelectedPaymentMethodMeta();
                 if (!metodeId) {
@@ -2849,9 +2899,9 @@
                     Swal.fire('Validasi', `Nominal bayar melebihi sisa tagihan. Maksimal saat ini ${formatRupiah(remaining)}.`, 'warning');
                     return;
                 }
-                const nominalApplied = methodMeta.isCash
+                const nominalApplied = roundMoney(methodMeta.isCash
                     ? Math.min(nominalInput, remaining)
-                    : nominalInput;
+                    : nominalInput);
                 pendingPayments.push({
                     metode_pembayaran_id: metodeId,
                     metode_nama: getPaymentMethodName(metodeId),

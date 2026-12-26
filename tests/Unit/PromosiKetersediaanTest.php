@@ -33,6 +33,7 @@ class PromosiKetersediaanTest extends TestCase
             $table->string('nama', 100);
             $table->enum('tipe_diskon', ['PERSEN', 'NOMINAL']);
             $table->decimal('nilai_diskon', 18, 2);
+            $table->decimal('maksimum_diskon', 18, 2)->nullable();
             $table->decimal('minimum_pembelian', 18, 2)->default(0);
             $table->foreignId('cabang_id')->nullable();
             $table->date('aktif_mulai');
@@ -99,6 +100,19 @@ class PromosiKetersediaanTest extends TestCase
         $this->assertTrue($this->layakDari($entries, 'VOU-A')['layak']);
         $this->assertFalse($this->layakDari($entries, 'VOU-B')['layak']);
         $this->assertStringContainsString('minimum pembelian', $this->layakDari($entries, 'VOU-B')['alasan']);
+    }
+
+    public function test_diskon_hitung_dibatasi_maksimum_diskon(): void
+    {
+        $this->buatVoucher(['kode' => 'VOU-MAX', 'nilai_diskon' => 10, 'minimum_pembelian' => 0, 'maksimum_diskon' => 5000000]);
+
+        $entry = $this->layakDari(
+            app(PromoKetersediaan::class)->voucherEntries(1, 100000000, Carbon::today()->setTimeFrom(now())),
+            'VOU-MAX'
+        );
+
+        $this->assertSame(5000000.0, (float) $entry['diskon_hitung']);
+        $this->assertSame(5000000.0, (float) $entry['maksimum_diskon']);
     }
 
     public function test_voucher_non_aktif_tidak_muncul_di_daftar(): void

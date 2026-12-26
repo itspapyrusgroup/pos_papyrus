@@ -273,7 +273,7 @@
                                     <option value="__REMOVE__" data-kind="remove" @selected($selectedVoucher === '__REMOVE__')>Hapus voucher/promosi</option>
                                     @foreach($voucherOptions as $voucherOption)
                                         @if($voucherOption['layak'] ?? false)
-                                            <option value="{{ $voucherOption['kode'] }}" data-kind="voucher" data-tipe="{{ $voucherOption['tipe_diskon'] }}" data-nilai="{{ $voucherOption['nilai_diskon'] }}" data-minimum="{{ $voucherOption['minimum_pembelian'] }}" @selected($selectedVoucher === $voucherOption['kode'])>
+                                            <option value="{{ $voucherOption['kode'] }}" data-kind="voucher" data-tipe="{{ $voucherOption['tipe_diskon'] }}" data-nilai="{{ $voucherOption['nilai_diskon'] }}" data-maksimum="{{ $voucherOption['maksimum_diskon'] ?? '' }}" data-minimum="{{ $voucherOption['minimum_pembelian'] }}" @selected($selectedVoucher === $voucherOption['kode'])>
                                                 {{ $voucherOption['kode'] }} — {{ $voucherOption['nama'] }} (diskon {{ $voucherOption['tipe_diskon'] === 'PERSEN' ? number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') . '%' : 'Rp ' . number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') }})
                                             </option>
                                         @endif
@@ -697,6 +697,10 @@
                     voucherDiscount = voucherOption.dataset.tipe === 'PERSEN'
                         ? totalItem * value / 100
                         : value;
+                    const maximum = Math.max(0, toNumber(voucherOption.dataset.maksimum));
+                    if (maximum > 0) {
+                        voucherDiscount = Math.min(voucherDiscount, maximum);
+                    }
                     voucherDiscount = Math.min(voucherDiscount, totalItem);
                 }
             }

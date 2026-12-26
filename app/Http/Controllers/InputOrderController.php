@@ -1025,10 +1025,15 @@ class InputOrderController extends Controller
             return [$items, 0.0, false];
         }
 
-        $diskonTotal = $promo->tipe_diskon === 'PERSEN'
-            ? ($subtotalEligible * ((float) $promo->nilai_diskon / 100))
-            : (float) $promo->nilai_diskon;
-        $diskonTotal = min($diskonTotal, $subtotalEligible);
+        $diskonTotal = $promo instanceof VoucherPromosi
+            ? $promo->hitungDiskon($subtotalEligible)
+            : min(
+                $promo->tipe_diskon === 'PERSEN'
+                    ? ($subtotalEligible * ((float) $promo->nilai_diskon / 100))
+                    : (float) $promo->nilai_diskon,
+                $subtotalEligible
+            );
+        $diskonTotal = round(max($diskonTotal, 0), 2);
         if ($diskonTotal <= 0) {
             return [$items, 0.0, false];
         }

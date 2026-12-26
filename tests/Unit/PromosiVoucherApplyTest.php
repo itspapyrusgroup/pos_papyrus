@@ -39,6 +39,7 @@ class PromosiVoucherApplyTest extends TestCase
             $table->string('nama', 100);
             $table->enum('tipe_diskon', ['PERSEN', 'NOMINAL']);
             $table->decimal('nilai_diskon', 18, 2);
+            $table->decimal('maksimum_diskon', 18, 2)->nullable();
             $table->decimal('minimum_pembelian', 18, 2)->default(0);
             $table->foreignId('cabang_id')->nullable();
             $table->date('aktif_mulai');
@@ -127,6 +128,71 @@ class PromosiVoucherApplyTest extends TestCase
         [, $diskon] = $this->apply('input-order', $this->items(), 'VOU-TEST', $this->jamSekarang(), 1);
 
         $this->assertSame(200000.0, $diskon);
+    }
+
+    public function test_voucher_persen_dibatasi_maksimum_diskon(): void
+    {
+        $this->voucher->forceFill([
+            'maksimum_diskon' => 5000000,
+            'minimum_pembelian' => 0,
+        ])->save();
+
+        $items = [[
+            'jenis_item' => 'PAKET',
+            'produk_id' => null,
+            'paket_id' => 10,
+            'qty' => 1,
+            'harga' => 100000000,
+            'diskon' => 0,
+            'subtotal' => 100000000,
+        ]];
+
+        [, $diskon] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+
+        $this->assertSame(5000000.0, $diskon);
+    }
+
+    public function test_voucher_nominal_dibatasi_maksimum_diskon(): void
+    {
+        $this->voucher->forceFill([
+            'tipe_diskon' => 'NOMINAL',
+            'nilai_diskon' => 8000000,
+            'maksimum_diskon' => 5000000,
+            'minimum_pembelian' => 0,
+        ])->save();
+
+        $items = [[
+            'jenis_item' => 'PAKET',
+            'produk_id' => null,
+            'paket_id' => 10,
+            'qty' => 1,
+            'harga' => 10000000,
+            'diskon' => 0,
+            'subtotal' => 10000000,
+        ]];
+
+        [, $diskon] = $this->apply('input-order', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+
+        $this->assertSame(5000000.0, $diskon);
+    }
+
+    public function test_voucher_tanpa_maksimum_tidak_dibatasi(): void
+    {
+        $this->voucher->forceFill(['minimum_pembelian' => 0, 'maksimum_diskon' => null])->save();
+
+        $items = [[
+            'jenis_item' => 'PAKET',
+            'produk_id' => null,
+            'paket_id' => 10,
+            'qty' => 1,
+            'harga' => 100000000,
+            'diskon' => 0,
+            'subtotal' => 100000000,
+        ]];
+
+        [, $diskon] = $this->apply('transaksi', $items, 'VOU-TEST', $this->jamSekarang(), 1);
+
+        $this->assertSame(10000000.0, $diskon);
     }
 
     public function test_voucher_legacy_cabang_id_tanpa_pivot_tetap_diterapkan(): void

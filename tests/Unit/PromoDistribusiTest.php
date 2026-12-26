@@ -33,6 +33,7 @@ class PromoDistribusiTest extends TestCase
             $table->string('nama', 100);
             $table->enum('tipe_diskon', ['PERSEN', 'NOMINAL']);
             $table->decimal('nilai_diskon', 18, 2);
+            $table->decimal('maksimum_diskon', 18, 2)->nullable();
             $table->decimal('minimum_pembelian', 18, 2)->default(0);
             $table->foreignId('cabang_id')->nullable();
             $table->date('aktif_mulai');

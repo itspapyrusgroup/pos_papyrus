@@ -189,6 +189,7 @@
                                 <th>Kode</th>
                                 <th>Nama</th>
                                 <th>Diskon</th>
+                                <th>Maks Diskon</th>
                                 <th>Min</th>
                                 <th>Cabang</th>
                                 <th>Paket</th>
@@ -207,6 +208,7 @@
                                 <td>{{ $v->nama }}</td>
                                 <td>{{ $v->tipe_diskon === 'PERSEN' ? $v->nilai_diskon . '%' : 'Rp ' . number_format((float) $v->nilai_diskon, 0, ',', '.') }}
                                 </td>
+                                <td>{{ $v->maksimum_diskon !== null && (float) $v->maksimum_diskon > 0 ? 'Rp ' . number_format((float) $v->maksimum_diskon, 0, ',', '.') : '-' }}</td>
                                 <td>Rp {{ number_format((float) $v->minimum_pembelian, 0, ',', '.') }}</td>
                                 <td>
                                     @if($cabangNames->isNotEmpty())
@@ -259,7 +261,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="10" class="text-center text-muted">Belum ada voucher.</td>
+                                <td colspan="12" class="text-center text-muted">Belum ada voucher.</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -382,6 +384,8 @@
                             </div>
                             <div class="col-md-4"><label class="form-label">Nilai Diskon</label><input type="number" min="0"
                                     step="0.01" name="nilai_diskon" class="form-control" required></div>
+                            <div class="col-md-4"><label class="form-label">Maksimal Diskon (Rp)</label><input type="number"
+                                    min="0" step="0.01" name="maksimum_diskon" class="form-control" placeholder="Kosong = tanpa batas"></div>
                             <div class="col-md-4"><label class="form-label">Min Pembelian</label><input type="number"
                                     min="0" step="0.01" name="minimum_pembelian" class="form-control"></div>
                             <div class="col-md-6">
@@ -586,6 +590,9 @@
                             <div class="col-md-4"><label class="form-label">Nilai Diskon</label><input type="number" min="0"
                                     step="0.01" name="nilai_diskon" class="form-control" required
                                     value="{{ (float) $v->nilai_diskon }}"></div>
+                            <div class="col-md-4"><label class="form-label">Maksimal Diskon (Rp)</label><input type="number"
+                                    min="0" step="0.01" name="maksimum_diskon" class="form-control" placeholder="Kosong = tanpa batas"
+                                    value="{{ $v->maksimum_diskon !== null && (float) $v->maksimum_diskon > 0 ? (float) $v->maksimum_diskon : '' }}"></div>
                             <div class="col-md-4"><label class="form-label">Min Pembelian</label><input type="number"
                                     min="0" step="0.01" name="minimum_pembelian" class="form-control"
                                     value="{{ (float) $v->minimum_pembelian }}"></div>

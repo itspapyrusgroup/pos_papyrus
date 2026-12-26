@@ -1789,11 +1789,11 @@ class TransaksiPenjualanController extends Controller
                 );
                 // Promo yang didistribusikan per-paket sudah menurunkan subtotal item;
                 // simpan tetap total diskon promo untuk catatan/promo_kode.
-                $subtotalItem = (float) collect($itemPayload)->sum('subtotal');
-                $promoDiskon = min((float) $promoDiskonTervalidasi, $subtotalItem);
+                $subtotalItem = round((float) collect($itemPayload)->sum('subtotal'), 2);
+                $promoDiskon = round(min((float) $promoDiskonTervalidasi, $subtotalItem), 2);
                 $promoDiskonOrderLevel = $promoDistribusiKeItem ? 0.0 : $promoDiskon;
                 $totalTambahan = max($subtotalItem, 0);
-                $paidTambahan = $this->createPayments($validated['payments'] ?? [], null, null, null, $transactionAt);
+                $paidTambahan = round($this->createPayments($validated['payments'] ?? [], null, null, null, $transactionAt), 2);
                 $koInput = trim((string) ($validated['no_ko'] ?? ''));
 
                 if ($koInput !== '') {
@@ -1808,21 +1808,13 @@ class TransaksiPenjualanController extends Controller
                         if (in_array((string) $pesanan->status_pembayaran, ['CANCELLED', 'VOID'], true)) {
                             $this->archiveKoForReuse($ko, $transactionAt);
                         } else {
+                            $existingBasis = $this->buildExistingOrderBasis($pesanan, $validated['existing_items'] ?? []);
                             if (strtoupper((string) ($validated['promo_sumber'] ?? '')) === 'VOUCHER'
                                 && !empty($validated['promo_kode'])) {
-                                $promoBasis = $pesanan->items()
-                                    ->where('is_void', false)
-                                    ->get()
-                                    ->map(fn ($row) => [
-                                        'jenis_item' => $row->paket_id ? 'PAKET' : 'PRODUK',
-                                        'produk_id' => $row->produk_id,
-                                        'paket_id' => $row->paket_id,
-                                        'qty' => (float) $row->qty,
-                                        'harga' => (float) $row->harga,
-                                        'diskon' => (float) $row->diskon,
-                                        'subtotal' => (float) $row->subtotal,
-                                    ])->all();
-                                $promoBasis = array_merge($promoBasis, $this->buildItemPayload($validated['items'] ?? []));
+                                $promoBasis = array_merge(
+                                    $existingBasis['items'],
+                                    $this->buildItemPayload($validated['items'] ?? [])
+                                );
                                 [, $promoDiskon, $promoDistribusiKeItem] = $this->applyPromoToItemPayload(
                                     $promoBasis,
                                     'VOUCHER',
@@ -1830,6 +1822,7 @@ class TransaksiPenjualanController extends Controller
                                     $transactionAt,
                                     (int) $validated['cabang_id']
                                 );
+                                $promoDiskon = round((float) $promoDiskon, 2);
                                 if ($promoDiskon <= 0) {
                                     throw ValidationException::withMessages([
                                         'promo_kode' => ['Voucher tidak valid untuk item/total KO ini atau diskonnya bernilai nol.'],
@@ -1873,18 +1866,24 @@ class TransaksiPenjualanController extends Controller
                                     'promo_kode' => ['Promo tidak valid untuk transaksi ini atau diskonnya bernilai nol.'],
                                 ]);
                             }
-                            $diskonSaatIni = max((float) $pesanan->diskon_otomatis, 0);
+                            $diskonSaatIni = round(max((float) $pesanan->diskon_otomatis, 0), 2);
                             // Promo baru menggantikan diskon order-level lama;
                             // promo yang didistribusikan per-paket (diskon_otomatis = 0).
                             $diskonTarget = $promoDiskon > 0
                                 ? ($promoDistribusiKeItem ? 0.0 : max($promoDiskon, 0))
                                 : $diskonSaatIni;
-                            $netPerubahanOrder = $this->calculateExistingOrderNetChange($pesanan, $validated)
-                                - ($diskonTarget - $diskonSaatIni);
-                            $maxPembayaran = max((float) $pesanan->balance + $netPerubahanOrder, 0);
-                            if ($paidTambahan > ($maxPembayaran + 0.00001)) {
+                            $newItemSubtotal = round((float) collect($itemPayload)->sum('subtotal'), 2);
+                            $newOrderTotal = round(
+                                (float) $pesanan->total
+                                    + $newItemSubtotal
+                                    + (float) $existingBasis['net_delta']
+                                    - ($diskonTarget - $diskonSaatIni),
+                                2
+                            );
+                            $maxPembayaran = max(round($newOrderTotal - (float) $pesanan->paid_total, 2), 0.0);
+                            if (round($paidTambahan, 2) > ($maxPembayaran + 0.00001)) {
                                 throw ValidationException::withMessages([
-                                    'payments' => ['Nominal pembayaran melebihi tagihan. Maksimal pembayaran saat ini Rp ' . number_format($maxPembayaran, 0, ',', '.') . '.'],
+                                    'payments' => ['Nominal pembayaran melebihi tagihan. Maksimal pembayaran saat ini ' . $this->formatRupiahValue($maxPembayaran) . '.'],
                                 ]);
                             }
 
@@ -1916,9 +1915,9 @@ class TransaksiPenjualanController extends Controller
                         'items' => ['Tambahkan minimal satu item untuk transaksi baru.'],
                     ]);
                 }
-                if ($paidTambahan > ($totalTambahan + 0.00001)) {
+                if (round($paidTambahan, 2) > ($totalTambahan + 0.00001)) {
                     throw ValidationException::withMessages([
-                        'payments' => ['Nominal pembayaran melebihi tagihan. Maksimal pembayaran saat ini Rp ' . number_format($totalTambahan, 0, ',', '.') . '.'],
+                        'payments' => ['Nominal pembayaran melebihi tagihan. Maksimal pembayaran saat ini ' . $this->formatRupiahValue($totalTambahan) . '.'],
                     ]);
                 }
 
@@ -2045,7 +2044,7 @@ class TransaksiPenjualanController extends Controller
             ? max($promoDiskon, 0)
             : $diskonLama;
         foreach ($itemPayload as $item) {
-            $totalTambahan += (float) $item['subtotal'];
+            $totalTambahan = round($totalTambahan + (float) $item['subtotal'], 2);
             $itemCabangId = !empty($item['cabang_id']) ? (int) $item['cabang_id'] : (int) $validated['cabang_id'];
             $orderItem = PesananPenjualanItem::query()->create([
                 'pesanan_penjualan_id' => $pesanan->id,
@@ -2099,9 +2098,15 @@ class TransaksiPenjualanController extends Controller
 
                 $hargaSatuan = (float) $existingItem->harga;
                 $diskonSatuan = (float) $existingItem->diskon / $qtyLama; // Asumsi diskon tersebar rata
-                $diffSubtotal = ($diffQty * $hargaSatuan) - ($diffQty * $diskonSatuan);
+                $newDiskon = $qtyBaru <= 0
+                    ? 0.0
+                    : round(max(0.0, (float) $existingItem->diskon + ($diffQty * $diskonSatuan)), 2);
+                $newSubtotal = $qtyBaru <= 0
+                    ? 0.0
+                    : round(max(0.0, ($qtyBaru * $hargaSatuan) - $newDiskon), 2);
+                $diffSubtotal = round($newSubtotal - (float) $existingItem->subtotal, 2);
 
-                $totalTambahan += $diffSubtotal;
+                $totalTambahan = round($totalTambahan + $diffSubtotal, 2);
 
                 $itemMutation = [
                     'jenis_item' => $existingItem->paket_id ? 'PAKET' : 'PRODUK',
@@ -2132,8 +2137,6 @@ class TransaksiPenjualanController extends Controller
                     }
                 }
 
-                $newDiskon = (float) $existingItem->diskon + ($diffQty * $diskonSatuan);
-                $newSubtotal = (float) $existingItem->subtotal + $diffSubtotal;
                 $updatePayload = [
                     'qty' => $qtyBaru,
                     'diskon' => $newDiskon,
@@ -2212,10 +2215,10 @@ class TransaksiPenjualanController extends Controller
             $this->createPayments($validated['payments'] ?? [], (int) $pesanan->id, $currentUserId, $shiftKasirId, $transactionAt);
         }
 
-        $netPerubahanTotal = (float) $totalTambahan - ($diskonOtomatis - $diskonLama);
-        $totalBaru = max((float) $pesanan->total + $netPerubahanTotal, 0);
-        $paidBaru = (float) $pesanan->paid_total + $paidTambahan;
-        $balanceBaru = max(0, $totalBaru - $paidBaru);
+        $netPerubahanTotal = round((float) $totalTambahan - ($diskonOtomatis - $diskonLama), 2);
+        $totalBaru = round(max((float) $pesanan->total + $netPerubahanTotal, 0), 2);
+        $paidBaru = round((float) $pesanan->paid_total + $paidTambahan, 2);
+        $balanceBaru = round(max(0, $totalBaru - $paidBaru), 2);
 
         $statusBaru = 'DRAFT';
         if ($balanceBaru <= 0) {
@@ -2564,10 +2567,15 @@ class TransaksiPenjualanController extends Controller
             return [$items, 0.0, false];
         }
 
-        $diskonTotal = $promo->tipe_diskon === 'PERSEN'
-            ? ($subtotalEligible * ((float) $promo->nilai_diskon / 100))
-            : (float) $promo->nilai_diskon;
-        $diskonTotal = min($diskonTotal, $subtotalEligible);
+        $diskonTotal = $promo instanceof VoucherPromosi
+            ? $promo->hitungDiskon($subtotalEligible)
+            : min(
+                $promo->tipe_diskon === 'PERSEN'
+                    ? ($subtotalEligible * ((float) $promo->nilai_diskon / 100))
+                    : (float) $promo->nilai_diskon,
+                $subtotalEligible
+            );
+        $diskonTotal = round(max($diskonTotal, 0), 2);
         if ($diskonTotal <= 0) {
             return [$items, 0.0, false];
         }
@@ -2930,57 +2938,67 @@ class TransaksiPenjualanController extends Controller
         return in_array((string) $order->status_pembayaran, ['DRAFT', 'PARTIALLY_PAID'], true);
     }
 
-    private function calculateExistingOrderNetChange(PesananPenjualan $order, array $validated): float
+    private function buildExistingOrderBasis(PesananPenjualan $order, array $existingItemsRequest): array
     {
-        $itemPayload = $this->buildItemPayload($validated['items'] ?? []);
-        $tanggal = isset($validated['tanggal'])
-            ? Carbon::parse((string) $validated['tanggal'])->setTimeFrom(now())
-            : now();
-        [$itemPayload, $_promoDiskonTervalidasi] = $this->applyPromoToItemPayload(
-            $itemPayload,
-            (string) ($validated['promo_sumber'] ?? ''),
-            (string) ($validated['promo_kode'] ?? ''),
-            $tanggal,
-            (int) ($validated['cabang_id'] ?? $order->cabang_id)
-        );
-        // Net change level item: promo distribusi-per-item sudah di dalam subtotal;
-        // promo order-level ditangani terpisah oleh pemanggil lewat (diskonTarget - diskonSaatIni).
-        $subtotalBaru = (float) collect($itemPayload)->sum('subtotal');
-        $netChange = $subtotalBaru;
+        $requests = collect($existingItemsRequest)
+            ->filter(fn ($row) => !empty($row['id']))
+            ->keyBy(fn ($row) => (int) $row['id']);
 
-        $existingItems = collect($validated['existing_items'] ?? []);
-        if ($existingItems->isEmpty()) {
-            return $netChange;
-        }
-
-        $activeItems = PesananPenjualanItem::query()
+        $existingItems = PesananPenjualanItem::query()
             ->where('pesanan_penjualan_id', (int) $order->id)
-            ->whereIn('id', $existingItems->pluck('id')->map(fn($id) => (int) $id)->all())
             ->where('is_void', false)
-            ->get()
-            ->keyBy('id');
+            ->get();
 
-        foreach ($existingItems as $row) {
-            $itemId = (int) ($row['id'] ?? 0);
-            /** @var PesananPenjualanItem|null $existingItem */
-            $existingItem = $activeItems->get($itemId);
-            if (!$existingItem) {
+        $basisItems = [];
+        $netDelta = 0.0;
+
+        foreach ($existingItems as $item) {
+            $qtyLama = (float) $item->qty;
+            $harga = (float) $item->harga;
+            $diskonLama = (float) $item->diskon;
+            $subtotalLama = (float) $item->subtotal;
+            $qtyBaru = $requests->has((int) $item->id)
+                ? max(0.0, (float) ($requests->get((int) $item->id)['qty'] ?? 0))
+                : $qtyLama;
+
+            if (abs($qtyBaru - $qtyLama) < 0.00001) {
+                $newDiskon = $diskonLama;
+                $newSubtotal = $subtotalLama;
+            } elseif ($qtyBaru <= 0 || $qtyLama <= 0) {
+                $newDiskon = 0.0;
+                $newSubtotal = 0.0;
+            } else {
+                $diffQty = $qtyBaru - $qtyLama;
+                $diskonSatuan = $diskonLama / $qtyLama;
+                $newDiskon = round(max(0.0, $diskonLama + ($diffQty * $diskonSatuan)), 2);
+                $newSubtotal = round(max(0.0, ($qtyBaru * $harga) - $newDiskon), 2);
+            }
+
+            $netDelta = round($netDelta + ($newSubtotal - $subtotalLama), 2);
+            if ($qtyBaru <= 0) {
                 continue;
             }
 
-            $qtyLama = (float) $existingItem->qty;
-            $qtyBaru = max(0, (float) ($row['qty'] ?? 0));
-            if (abs($qtyBaru - $qtyLama) < 0.00001 || $qtyLama <= 0) {
-                continue;
-            }
-
-            $diffQty = $qtyBaru - $qtyLama;
-            $hargaSatuan = (float) $existingItem->harga;
-            $diskonSatuan = (float) $existingItem->diskon / $qtyLama;
-            $netChange += ($diffQty * $hargaSatuan) - ($diffQty * $diskonSatuan);
+            $basisItems[] = [
+                'jenis_item' => $item->paket_id ? 'PAKET' : 'PRODUK',
+                'produk_id' => $item->produk_id,
+                'paket_id' => $item->paket_id,
+                'qty' => $qtyBaru,
+                'harga' => $harga,
+                'diskon' => $newDiskon,
+                'subtotal' => $newSubtotal,
+            ];
         }
 
-        return $netChange;
+        return ['items' => $basisItems, 'net_delta' => round($netDelta, 2)];
+    }
+
+    private function formatRupiahValue(float $value): string
+    {
+        $value = round($value, 2);
+        $isWhole = abs($value - round($value)) < 0.00001;
+
+        return 'Rp ' . number_format($value, $isWhole ? 0 : 2, ',', '.');
     }
 
     private function resolveRemoveOtpForExistingItems(PesananPenjualan $order, array $validated): ?PenjualanVoidOtp

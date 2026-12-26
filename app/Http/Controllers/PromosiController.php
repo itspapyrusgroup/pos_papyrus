@@ -77,6 +77,7 @@ class PromosiController extends Controller
             'nama' => ['required', 'string', 'max:100'],
             'tipe_diskon' => ['required', 'in:PERSEN,NOMINAL'],
             'nilai_diskon' => ['required', 'numeric', 'min:0'],
+            'maksimum_diskon' => ['nullable', 'numeric', 'min:0'],
             'minimum_pembelian' => ['nullable', 'numeric', 'min:0'],
             'cabang_ids' => ['nullable', 'array'],
             'cabang_ids.*' => ['integer', 'exists:cabang,id'],
@@ -103,6 +104,9 @@ class PromosiController extends Controller
             'nama' => $validated['nama'],
             'tipe_diskon' => $validated['tipe_diskon'],
             'nilai_diskon' => $validated['nilai_diskon'],
+            'maksimum_diskon' => !empty($validated['maksimum_diskon']) && (float) $validated['maksimum_diskon'] > 0
+                ? (float) $validated['maksimum_diskon']
+                : null,
             'minimum_pembelian' => $validated['minimum_pembelian'] ?? 0,
             'cabang_id' => $cabangIds[0] ?? null,
             'aktif_mulai' => $validated['aktif_mulai'],
@@ -129,6 +133,7 @@ class PromosiController extends Controller
             'nama' => ['required', 'string', 'max:100'],
             'tipe_diskon' => ['required', 'in:PERSEN,NOMINAL'],
             'nilai_diskon' => ['required', 'numeric', 'min:0'],
+            'maksimum_diskon' => ['nullable', 'numeric', 'min:0'],
             'minimum_pembelian' => ['nullable', 'numeric', 'min:0'],
             'cabang_ids' => ['nullable', 'array'],
             'cabang_ids.*' => ['integer', 'exists:cabang,id'],
@@ -155,6 +160,9 @@ class PromosiController extends Controller
             'nama' => $validated['nama'],
             'tipe_diskon' => $validated['tipe_diskon'],
             'nilai_diskon' => $validated['nilai_diskon'],
+            'maksimum_diskon' => !empty($validated['maksimum_diskon']) && (float) $validated['maksimum_diskon'] > 0
+                ? (float) $validated['maksimum_diskon']
+                : null,
             'minimum_pembelian' => $validated['minimum_pembelian'] ?? 0,
             'cabang_id' => $cabangIds[0] ?? null,
             'aktif_mulai' => $validated['aktif_mulai'],
