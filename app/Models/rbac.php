@@ -204,6 +204,7 @@ return [
         'riwayat-penjualan.void' => 'pos.riwayat.void',
         'riwayat-penjualan.payment-method.update' => 'pos.riwayat.change_payment_method',
         'koreksi-transaksi-penjualan' => 'pos.koreksi_transaksi.read',
+        'koreksi-transaksi-penjualan.produk-cari' => 'pos.koreksi_transaksi.read',
         'koreksi-transaksi-penjualan.update' => 'pos.koreksi_transaksi.update',
         'pos.void-otp' => 'pos.void_otp.read',
         'pos.void-otp.cari-order' => 'pos.void_otp.read',

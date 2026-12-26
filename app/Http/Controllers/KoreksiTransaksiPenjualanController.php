@@ -16,8 +16,11 @@ use App\Models\PenjualanPaymentMethodLog;
 use App\Models\PenjualanVoidLog;
 use App\Models\PesananPenjualan;
 use App\Models\PesananPenjualanItem;
+use App\Models\Produk;
 use App\Models\StokCabang;
+use App\Models\TemplateHargaItem;
 use App\Models\User;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -75,6 +78,45 @@ class KoreksiTransaksiPenjualanController extends Controller
         ]);
     }
 
+    public function produkCari(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        $templateHargaId = (int) $request->query('template_harga_id', 0);
+
+        $produk = Produk::query()
+            ->where('status', true)
+            ->when($q !== '', function ($builder) use ($q) {
+                $builder->where(function ($inner) use ($q) {
+                    $inner->where('nama', 'like', '%' . $q . '%')
+                        ->orWhere('kode', 'like', '%' . $q . '%');
+                });
+            })
+            ->orderBy('nama')
+            ->limit(30)
+            ->get(['id', 'kode', 'nama', 'harga_default']);
+
+        $hargaMap = [];
+        if ($templateHargaId > 0 && $produk->isNotEmpty()) {
+            $hargaMap = TemplateHargaItem::query()
+                ->where('template_harga_id', $templateHargaId)
+                ->where('jenis_item', 'PRODUK')
+                ->where('status', true)
+                ->whereIn('item_id', $produk->pluck('id')->all())
+                ->pluck('harga', 'item_id')
+                ->all();
+        }
+
+        return response()->json([
+            'results' => $produk->map(fn ($p) => [
+                'id' => (int) $p->id,
+                'text' => trim(($p->kode ? $p->kode . ' - ' : '') . $p->nama),
+                'kode' => $p->kode,
+                'nama' => $p->nama,
+                'harga' => (float) ($hargaMap[$p->id] ?? $p->harga_default ?? 0),
+            ])->values(),
+        ]);
+    }
+
     public function update(Request $request, PesananPenjualan $pesananPenjualan): RedirectResponse
     {
         $this->ensureCabangAccessible((int) $pesananPenjualan->cabang_id);
@@ -105,7 +147,8 @@ class KoreksiTransaksiPenjualanController extends Controller
             'items.*.diskon' => ['nullable', 'numeric', 'min:0'],
             'items.*.delete' => ['nullable', 'boolean'],
             'new_items' => ['nullable', 'array'],
-            'new_items.*.paket_id' => ['required', 'integer', Rule::exists('paket', 'id')->where('status', true)],
+            'new_items.*.paket_id' => ['nullable', 'integer', Rule::exists('paket', 'id')->where('status', true)],
+            'new_items.*.produk_id' => ['nullable', 'integer', Rule::exists('produk', 'id')->where('status', true)],
             'new_items.*.qty' => ['required', 'numeric', 'gt:0'],
             'new_items.*.harga' => ['required', 'numeric', 'min:0'],
             'new_items.*.diskon' => ['nullable', 'numeric', 'min:0'],
@@ -121,6 +164,15 @@ class KoreksiTransaksiPenjualanController extends Controller
         ]);
 
         $this->ensureCabangAccessible((int) $data['cabang_id']);
+        foreach (($data['new_items'] ?? []) as $newItem) {
+            $adaPaket = !empty($newItem['paket_id']);
+            $adaProduk = !empty($newItem['produk_id']);
+            if ($adaPaket === $adaProduk) {
+                throw ValidationException::withMessages([
+                    'new_items' => ['Setiap baris item baru harus memilih salah satu: Paket atau Produk.'],
+                ]);
+            }
+        }
 
         DB::transaction(function () use ($data, $pesananPenjualan) {
             $editedAt = now();
@@ -290,27 +342,49 @@ class KoreksiTransaksiPenjualanController extends Controller
                 $diskon = round((float) ($newItem['diskon'] ?? 0), 2);
                 if ($diskon > $qty * $harga) {
                     throw ValidationException::withMessages([
-                        'new_items' => ['Diskon paket baru tidak boleh melebihi total harga paket.'],
+                        'new_items' => ['Diskon item baru tidak boleh melebihi total harga item.'],
                     ]);
                 }
 
-                $paket = Paket::query()->findOrFail((int) $newItem['paket_id']);
-                PesananPenjualanItem::query()->create([
-                    'pesanan_penjualan_id' => (int) $order->id,
-                    'cabang_id' => (int) $order->cabang_id,
-                    'paket_id' => (int) $paket->id,
-                    'produk_id' => null,
-                    'shift_kasir_id' => $order->shift_kasir_id,
-                    'kasir_user_id' => $order->kasir_user_id,
-                    'qty' => $qty,
-                    'harga' => $harga,
-                    'diskon' => $diskon,
-                    'subtotal' => max(round(($qty * $harga) - $diskon, 2), 0),
-                    'created_at' => $editedAt,
-                    'updated_at' => $editedAt,
-                ]);
+                $paketId = (int) ($newItem['paket_id'] ?? 0);
+                $produkId = (int) ($newItem['produk_id'] ?? 0);
+                if ($paketId > 0) {
+                    $paket = Paket::query()->findOrFail($paketId);
+                    PesananPenjualanItem::query()->create([
+                        'pesanan_penjualan_id' => (int) $order->id,
+                        'cabang_id' => (int) $order->cabang_id,
+                        'paket_id' => (int) $paket->id,
+                        'produk_id' => null,
+                        'shift_kasir_id' => $order->shift_kasir_id,
+                        'kasir_user_id' => $order->kasir_user_id,
+                        'qty' => $qty,
+                        'harga' => $harga,
+                        'diskon' => $diskon,
+                        'subtotal' => max(round(($qty * $harga) - $diskon, 2), 0),
+                        'created_at' => $editedAt,
+                        'updated_at' => $editedAt,
+                    ]);
 
-                $this->applyStockForAddedPackage($paket, $qty, $order, $editedAt);
+                    $this->applyStockForAddedPackage($paket, $qty, $order, $editedAt);
+                } else {
+                    $produk = Produk::query()->findOrFail($produkId);
+                    PesananPenjualanItem::query()->create([
+                        'pesanan_penjualan_id' => (int) $order->id,
+                        'cabang_id' => (int) $order->cabang_id,
+                        'paket_id' => null,
+                        'produk_id' => (int) $produk->id,
+                        'shift_kasir_id' => $order->shift_kasir_id,
+                        'kasir_user_id' => $order->kasir_user_id,
+                        'qty' => $qty,
+                        'harga' => $harga,
+                        'diskon' => $diskon,
+                        'subtotal' => max(round(($qty * $harga) - $diskon, 2), 0),
+                        'created_at' => $editedAt,
+                        'updated_at' => $editedAt,
+                    ]);
+
+                    $this->applyStockForAddedProduct($produk, $qty, $order, $editedAt);
+                }
             }
 
             $removeLog = null;
@@ -612,6 +686,59 @@ class KoreksiTransaksiPenjualanController extends Controller
         }
 
         return 'DRAFT';
+    }
+
+    private function applyStockForAddedProduct(Produk $produk, float $qty, PesananPenjualan $order, $transactionAt): void
+    {
+        if (!$produk->track_stok) {
+            return;
+        }
+
+        $isOnOrder = in_array((string) $order->status_pembayaran, ['DRAFT', 'PARTIALLY_PAID'], true);
+        $allowMinusStock = (bool) Cabang::query()
+            ->whereKey((int) $order->cabang_id)
+            ->value('allow_minus_stock');
+
+        $stok = StokCabang::query()->firstOrCreate(
+            ['produk_id' => (int) $produk->id, 'cabang_id' => (int) $order->cabang_id],
+            ['qty' => 0, 'qty_on_order' => 0]
+        );
+
+        if ($isOnOrder) {
+            $tersedia = (float) $stok->qty - (float) $stok->qty_on_order;
+            if (!$allowMinusStock && ($tersedia - $qty) < 0) {
+                throw ValidationException::withMessages([
+                    'new_items' => ['Stok tersedia tidak mencukupi untuk produk baru yang ditambahkan.'],
+                ]);
+            }
+            $stok->update(['qty_on_order' => (float) $stok->qty_on_order + $qty]);
+            $saldoAkhir = (float) $stok->qty;
+        } else {
+            $saldoAkhir = (float) $stok->qty - $qty;
+            if (!$allowMinusStock && $saldoAkhir < 0) {
+                throw ValidationException::withMessages([
+                    'new_items' => ['Stok tidak mencukupi untuk produk baru yang ditambahkan.'],
+                ]);
+            }
+            $stok->update(['qty' => $saldoAkhir]);
+        }
+
+        KartuStok::query()->create([
+            'produk_id' => (int) $produk->id,
+            'cabang_id' => (int) $order->cabang_id,
+            'tipe_mutasi' => 'PENJUALAN',
+            'referensi_tipe' => 'pesanan_penjualan',
+            'referensi_id' => (int) $order->id,
+            'qty_masuk' => 0,
+            'qty_keluar' => $isOnOrder ? 0 : $qty,
+            'saldo_akhir' => $saldoAkhir,
+            'catatan' => $isOnOrder
+                ? 'Reservasi stok On-Order dari koreksi transaksi (produk)'
+                : 'Potong stok dari koreksi transaksi (produk)',
+            'tanggal_mutasi' => $transactionAt,
+            'created_at' => $transactionAt,
+            'updated_at' => $transactionAt,
+        ]);
     }
 
     private function applyStockForAddedPackage(Paket $paket, float $qtyPaket, PesananPenjualan $order, $transactionAt): void

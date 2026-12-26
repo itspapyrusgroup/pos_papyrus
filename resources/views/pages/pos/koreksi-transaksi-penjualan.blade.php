@@ -23,7 +23,8 @@
         background: #fff3cd;
     }
 
-    .package-picker {
+    .package-picker,
+    .product-picker {
         position: relative;
     }
 
@@ -160,7 +161,9 @@
 @endif
 
 @if($order)
-    <form method="POST" action="{{ route('koreksi-transaksi-penjualan.update', $order) }}" id="koreksiForm">
+    <form method="POST" action="{{ route('koreksi-transaksi-penjualan.update', $order) }}" id="koreksiForm"
+          data-produk-cari-url="{{ route('koreksi-transaksi-penjualan.produk-cari') }}"
+          data-template-harga-id="{{ $order->template_harga_id }}">
         @csrf
         @method('PUT')
 
@@ -302,7 +305,10 @@
                     <div class="card-header d-flex justify-content-between align-items-center">
                         <strong>Item Transaksi</strong>
                         @if($canUpdate)
-                            <button type="button" class="btn btn-sm btn-outline-primary" id="addNewPackage">Tambah Paket</button>
+                            <div class="d-flex gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="addNewPackage">Tambah Paket</button>
+                                <button type="button" class="btn btn-sm btn-outline-primary" id="addNewProduct">Tambah Produk</button>
+                            </div>
                         @endif
                     </div>
                     <div class="card-body table-responsive">
@@ -389,6 +395,22 @@
                                                         </option>
                                                     @endforeach
                                                 </select>
+                                            </div>
+                                        </td>
+                                        <td style="width: 110px;"><input type="number" name="new_items[__INDEX__][qty]" class="form-control text-end item-qty" min="0.01" step="0.01" value="1" required></td>
+                                        <td style="width: 170px;"><input type="number" name="new_items[__INDEX__][harga]" class="form-control text-end item-harga" min="0" step="0.01" value="0" required></td>
+                                        <td style="width: 170px;"><input type="number" name="new_items[__INDEX__][diskon]" class="form-control text-end item-diskon" min="0" step="0.01" value="0" required></td>
+                                        <td style="width: 170px;"><input type="text" class="form-control koreksi-readonly text-end item-subtotal" value="Rp 0" readonly></td>
+                                        <td class="text-center"><button type="button" class="btn btn-sm btn-outline-danger remove-new-row">Hapus</button></td>
+                                    </tr>
+                                </template>
+                                <template id="newProductRowTemplate">
+                                    <tr class="new-product-row" data-jenis-item="PRODUK">
+                                        <td style="min-width: 260px;">
+                                            <div class="product-picker">
+                                                <input type="text" class="form-control product-search-input" placeholder="Ketik kode / nama produk..." autocomplete="off" required>
+                                                <div class="package-search-results product-search-results" hidden></div>
+                                                <input type="hidden" name="new_items[__INDEX__][produk_id]" class="product-id-input">
                                             </div>
                                         </td>
                                         <td style="width: 110px;"><input type="number" name="new_items[__INDEX__][qty]" class="form-control text-end item-qty" min="0.01" step="0.01" value="1" required></td>
@@ -553,14 +575,22 @@
         if (!form) return;
 
         const currency = new Intl.NumberFormat('id-ID');
-        let newPackageIndex = 0;
+        let newItemIndex = 0;
         let newPaymentIndex = 0;
 
         document.getElementById('addNewPackage')?.addEventListener('click', function () {
             const template = document.getElementById('newPackageRowTemplate');
-            const rowHtml = template.innerHTML.replace(/__INDEX__/g, String(newPackageIndex++));
+            const rowHtml = template.innerHTML.replace(/__INDEX__/g, String(newItemIndex++));
             template.parentElement.insertAdjacentHTML('beforeend', rowHtml);
             initPackagePickers(template.parentElement);
+            recalcSummary();
+        });
+
+        document.getElementById('addNewProduct')?.addEventListener('click', function () {
+            const template = document.getElementById('newProductRowTemplate');
+            const rowHtml = template.innerHTML.replace(/__INDEX__/g, String(newItemIndex++));
+            template.parentElement.insertAdjacentHTML('beforeend', rowHtml);
+            initProductPickers(template.parentElement);
             recalcSummary();
         });
 
@@ -651,6 +681,113 @@
         }
 
         initPackagePickers(form);
+
+        function initProductPickers(root) {
+            root.querySelectorAll('.product-picker:not([data-product-picker-ready])').forEach(function (picker) {
+                picker.dataset.productPickerReady = '1';
+                const input = picker.querySelector('.product-search-input');
+                const hidden = picker.querySelector('.product-id-input');
+                const results = picker.querySelector('.product-search-results');
+                if (!input || !hidden || !results) return;
+                let timer = null;
+                let controller = null;
+                let resultsData = [];
+
+                function hideResults() {
+                    results.hidden = true;
+                    results.replaceChildren();
+                }
+
+                function renderResults(items, errorText) {
+                    results.replaceChildren();
+                    if (errorText) {
+                        const empty = document.createElement('div');
+                        empty.className = 'package-search-empty';
+                        empty.textContent = errorText;
+                        results.appendChild(empty);
+                    } else if (!items.length) {
+                        const empty = document.createElement('div');
+                        empty.className = 'package-search-empty';
+                        empty.textContent = 'Produk tidak ditemukan';
+                        results.appendChild(empty);
+                    } else {
+                        items.forEach(function (item) {
+                            const button = document.createElement('button');
+                            button.type = 'button';
+                            button.className = 'package-search-option';
+                            button.textContent = item.text;
+                            button.addEventListener('mousedown', function (event) {
+                                event.preventDefault();
+                            });
+                            button.addEventListener('click', function () {
+                                hidden.value = String(item.id);
+                                input.value = item.text;
+                                const priceInput = picker.closest('tr')?.querySelector('.item-harga');
+                                if (priceInput && !priceInput.disabled) {
+                                    priceInput.value = (parseFloat(item.harga || 0) || 0).toFixed(2);
+                                }
+                                hideResults();
+                                recalcSummary();
+                            });
+                            results.appendChild(button);
+                        });
+                    }
+                    results.hidden = false;
+                }
+
+                function cariProduk() {
+                    const q = input.value.trim();
+                    if (controller) controller.abort();
+                    controller = new AbortController();
+                    const url = new URL(form.dataset.produkCariUrl, window.location.origin);
+                    url.searchParams.set('q', q);
+                    if (form.dataset.templateHargaId) {
+                        url.searchParams.set('template_harga_id', form.dataset.templateHargaId);
+                    }
+                    fetch(url.toString(), {
+                        headers: { 'Accept': 'application/json' },
+                        signal: controller.signal,
+                    })
+                        .then(function (response) {
+                            if (!response.ok) throw new Error('HTTP ' + response.status);
+                            return response.json();
+                        })
+                        .then(function (data) {
+                            resultsData = Array.isArray(data.results) ? data.results : [];
+                            renderResults(resultsData);
+                        })
+                        .catch(function (error) {
+                            if (error.name === 'AbortError') return;
+                            resultsData = [];
+                            renderResults([], 'Gagal memuat produk');
+                        });
+                }
+
+                input.addEventListener('focus', function () {
+                    if (resultsData.length && hidden.value === '') {
+                        renderResults(resultsData);
+                    } else {
+                        cariProduk();
+                    }
+                });
+                input.addEventListener('input', function () {
+                    hidden.value = '';
+                    window.clearTimeout(timer);
+                    timer = window.setTimeout(cariProduk, 250);
+                });
+                input.addEventListener('keydown', function (event) {
+                    if (event.key === 'Enter' && !results.hidden) {
+                        event.preventDefault();
+                        results.querySelector('.package-search-option')?.click();
+                    } else if (event.key === 'Escape') {
+                        hideResults();
+                    }
+                });
+                input.addEventListener('blur', function () {
+                    window.setTimeout(hideResults, 150);
+                });
+            });
+        }
 
         function recalcRow(row) {
             const qty = toNumber(row.querySelector('.item-qty')?.value);

@@ -139,6 +139,7 @@ Route::middleware('auth')->group(function () {
         Route::post('/riwayat-penjualan/{pesananPenjualan}/void', [PenjualanVoidController::class, 'voidRiwayat'])->name('riwayat-penjualan.void');
         Route::post('/riwayat-penjualan/{pesananPenjualan}/pembayaran/{pembayaranPenjualan}/metode', [PenjualanPaymentMethodController::class, 'update'])->name('riwayat-penjualan.payment-method.update');
         Route::get('/koreksi-transaksi-penjualan', [KoreksiTransaksiPenjualanController::class, 'index'])->name('koreksi-transaksi-penjualan');
+        Route::get('/koreksi-transaksi-penjualan/produk-cari', [KoreksiTransaksiPenjualanController::class, 'produkCari'])->name('koreksi-transaksi-penjualan.produk-cari');
         Route::put('/koreksi-transaksi-penjualan/{pesananPenjualan}', [KoreksiTransaksiPenjualanController::class, 'update'])->name('koreksi-transaksi-penjualan.update');
         Route::get('/laporan-penjualan', [TransaksiPenjualanController::class, 'laporan'])->name('laporan-penjualan');
         Route::get('/laporan-penjualan-paket', [TransaksiPenjualanController::class, 'laporanPaket'])->name('laporan-penjualan-paket');
