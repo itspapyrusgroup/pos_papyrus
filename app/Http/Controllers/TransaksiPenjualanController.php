@@ -1260,6 +1260,7 @@ class TransaksiPenjualanController extends Controller
             'tanggal' => ['nullable', 'date'],
             'items' => ['nullable', 'array'],
             'items.*.jenis_item' => ['required_with:items', 'in:PRODUK,PAKET'],
+            'items.*.produk_id' => ['nullable', 'exists:produk,id'],
             'items.*.paket_id' => ['nullable', 'exists:paket,id'],
             'items.*.qty' => ['required_with:items', 'numeric', 'min:0'],
             'items.*.harga' => ['required_with:items', 'numeric', 'min:0'],
@@ -1283,7 +1284,7 @@ class TransaksiPenjualanController extends Controller
 
         // Semua voucher aktif ikut masuk daftar disertai status layak + alasan,
         // agar kasir tahu kenapa sebuah kode voucher tidak bisa dipakai.
-        $voucher = collect(app(PromoKetersediaan::class)->voucherEntries($cabangId, $subtotal, $tanggal));
+        $voucher = collect(app(PromoKetersediaan::class)->voucherEntries($cabangId, $subtotal, $tanggal, $itemPayload));
 
         $diskonOtomatis = DiskonOtomatis::query()
             ->with(['cabangs:id', 'pakets:id'])
@@ -2455,28 +2456,40 @@ class TransaksiPenjualanController extends Controller
         return $payload;
     }
 
-    private function resolvePromoEligibleSubtotal(array $items, array $eligiblePaketIds = [], ?float $fallbackSubtotal = null): float
+    private function resolvePromoEligibleSubtotal(array $items, array $eligiblePaketIds = [], ?float $fallbackSubtotal = null, array $eligibleProdukIds = []): float
     {
         if (empty($items)) {
-            return max((float) ($fallbackSubtotal ?? 0), 0);
+            return round(max((float) ($fallbackSubtotal ?? 0), 0), 2);
         }
 
-        if (empty($eligiblePaketIds)) {
-            return max((float) collect($items)->sum('subtotal'), 0);
+        if (empty($eligiblePaketIds) && empty($eligibleProdukIds)) {
+            return round(max((float) collect($items)->sum('subtotal'), 0), 2);
         }
 
-        $eligibleMap = collect($eligiblePaketIds)
+        $eligiblePaketMap = collect($eligiblePaketIds)
+            ->map(fn($id) => (int) $id)
+            ->filter(fn($id) => $id > 0)
+            ->flip();
+        $eligibleProdukMap = collect($eligibleProdukIds)
             ->map(fn($id) => (int) $id)
             ->filter(fn($id) => $id > 0)
             ->flip();
 
-        return max((float) collect($items)
-            ->filter(function ($item) use ($eligibleMap) {
-                return ($item['jenis_item'] ?? null) === 'PAKET'
-                    && isset($item['paket_id'])
-                    && $eligibleMap->has((int) $item['paket_id']);
+        return round(max((float) collect($items)
+            ->filter(function ($item) use ($eligiblePaketMap, $eligibleProdukMap) {
+                $jenis = $item['jenis_item'] ?? null;
+                if ($jenis === 'PAKET') {
+                    return isset($item['paket_id'])
+                        && $eligiblePaketMap->has((int) $item['paket_id']);
+                }
+                if ($jenis === 'PRODUK') {
+                    return isset($item['produk_id'])
+                        && $eligibleProdukMap->has((int) $item['produk_id']);
+                }
+
+                return false;
             })
-            ->sum('subtotal'), 0);
+            ->sum('subtotal'), 0), 2);
     }
 
     private function applyPromoToItemPayload(array $items, string $promoSumber, string $promoKode, Carbon $tanggal, int $cabangId): array
@@ -2494,6 +2507,7 @@ class TransaksiPenjualanController extends Controller
 
         $promo = null;
         $eligiblePaketIds = [];
+        $eligibleProdukIds = [];
         if ($promoSumber === 'OTOMATIS') {
             if (!str_starts_with($promoKode, 'AUTO-')) {
                 return [$items, 0.0, false];
@@ -2515,13 +2529,15 @@ class TransaksiPenjualanController extends Controller
             $eligiblePaketIds = $promo->pakets->pluck('id')->map(fn($id) => (int) $id)->all();
         } elseif ($promoSumber === 'VOUCHER') {
             $promo = VoucherPromosi::query()
-                ->with('cabangs:id')
+                ->with(['cabangs:id', 'produks:id', 'pakets:id'])
                 ->where('kode', $promoKode)
                 ->where('status', true)
                 ->first();
             if (!$promo) {
                 return [$items, 0.0, false];
             }
+            $eligibleProdukIds = $promo->produks->pluck('id')->map(fn($id) => (int) $id)->all();
+            $eligiblePaketIds = $promo->pakets->pluck('id')->map(fn($id) => (int) $id)->all();
         } else {
             return [$items, 0.0, false];
         }
@@ -2563,7 +2579,7 @@ class TransaksiPenjualanController extends Controller
             return [$items, 0.0, false];
         }
 
-        $subtotalEligible = $this->resolvePromoEligibleSubtotal($items, $eligiblePaketIds, $subtotalOrder);
+        $subtotalEligible = $this->resolvePromoEligibleSubtotal($items, $eligiblePaketIds, $subtotalOrder, $eligibleProdukIds);
         if ($subtotalEligible <= 0) {
             return [$items, 0.0, false];
         }
@@ -2584,7 +2600,7 @@ class TransaksiPenjualanController extends Controller
         // Diskon general (eligiblePaketIds kosong): TIDAK distribusikan ke item.
         // Diskon dipotong langsung dari total transaksi (order-level), bukan per-item.
         // Diskon per-paket/produk (eligiblePaketIds terisi): baru didistribusikan proporsional.
-        if (empty($eligiblePaketIds)) {
+        if ($promoSumber !== 'OTOMATIS' || empty($eligiblePaketIds)) {
             return [$items, max($diskonTotal, 0), false];
         }
 

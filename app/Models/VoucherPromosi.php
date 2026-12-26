@@ -63,4 +63,16 @@ class VoucherPromosi extends Model
         return $this->belongsToMany(Cabang::class, 'voucher_promosi_cabang')
             ->withTimestamps();
     }
+
+    public function produks()
+    {
+        return $this->belongsToMany(Produk::class, 'voucher_promosi_produk')
+            ->withTimestamps();
+    }
+
+    public function pakets()
+    {
+        return $this->belongsToMany(Paket::class, 'voucher_promosi_paket')
+            ->withTimestamps();
+    }
 }

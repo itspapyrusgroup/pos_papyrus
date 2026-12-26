@@ -15,6 +15,10 @@ class PromosiKetersediaanTest extends TestCase
         parent::setUp();
 
         Schema::dropIfExists('voucher_promosi_cabang');
+        Schema::dropIfExists('voucher_promosi_produk');
+        Schema::dropIfExists('voucher_promosi_paket');
+        Schema::dropIfExists('paket');
+        Schema::dropIfExists('produk');
         Schema::dropIfExists('voucher_promosi');
         Schema::dropIfExists('cabang');
 
@@ -26,6 +30,40 @@ class PromosiKetersediaanTest extends TestCase
         foreach ([1 => 'Cabang Pusat', 2 => 'Cabang Aji'] as $cid => $cnama) {
             \DB::table('cabang')->updateOrInsert(['id' => $cid], ['nama' => $cnama, 'status' => true]);
         }
+
+        Schema::create('produk', function ($table) {
+            $table->id();
+            $table->string('kode', 50)->nullable();
+            $table->string('nama');
+            $table->boolean('status')->default(true);
+        });
+
+        foreach ([1 => 'Produk Satu', 2 => 'Produk Dua', 99 => 'Produk Lain'] as $pid => $pnama) {
+            \DB::table('produk')->updateOrInsert(['id' => $pid], ['kode' => 'P' . $pid, 'nama' => $pnama, 'status' => true]);
+        }
+
+        Schema::create('paket', function ($table) {
+            $table->id();
+            $table->string('nama');
+            $table->boolean('status')->default(true);
+        });
+        foreach ([1 => 'Paket Satu', 10 => 'Paket Sepuluh', 20 => 'Paket Dua Puluh'] as $pkid => $pknama) {
+            \DB::table('paket')->updateOrInsert(['id' => $pkid], ['nama' => $pknama, 'status' => true]);
+        }
+
+        Schema::create('voucher_promosi_paket', function ($table) {
+            $table->id();
+            $table->foreignId('voucher_promosi_id');
+            $table->foreignId('paket_id');
+            $table->timestamps();
+        });
+
+        Schema::create('voucher_promosi_produk', function ($table) {
+            $table->id();
+            $table->foreignId('voucher_promosi_id');
+            $table->foreignId('produk_id');
+            $table->timestamps();
+        });
 
         Schema::create('voucher_promosi', function ($table) {
             $table->id();
@@ -113,6 +151,74 @@ class PromosiKetersediaanTest extends TestCase
 
         $this->assertSame(5000000.0, (float) $entry['diskon_hitung']);
         $this->assertSame(5000000.0, (float) $entry['maksimum_diskon']);
+    }
+
+    public function test_voucher_dengan_produk_tertentu_menghitung_diskon_dari_produk_terpilih(): void
+    {
+        $voucher = $this->buatVoucher([
+            'kode' => 'VOU-PRODUK',
+            'minimum_pembelian' => 0,
+        ]);
+        $voucher->produks()->sync([1]);
+
+        $entries = app(PromoKetersediaan::class)->voucherEntries(
+            1,
+            700000,
+            Carbon::today()->setTimeFrom(now()),
+            [
+                ['jenis_item' => 'PRODUK', 'produk_id' => 1, 'subtotal' => 200000],
+                ['jenis_item' => 'PRODUK', 'produk_id' => 2, 'subtotal' => 500000],
+            ]
+        );
+        $entry = $this->layakDari($entries, 'VOU-PRODUK');
+
+        $this->assertTrue($entry['layak']);
+        $this->assertSame([1], $entry['produk_ids']);
+        $this->assertSame(20000.0, (float) $entry['diskon_hitung']);
+    }
+
+    public function test_voucher_dengan_paket_tertentu_menghitung_diskon_dari_paket_terpilih(): void
+    {
+        $voucher = $this->buatVoucher([
+            'kode' => 'VOU-PAKET',
+            'minimum_pembelian' => 0,
+        ]);
+        $voucher->pakets()->sync([10]);
+
+        $entries = app(PromoKetersediaan::class)->voucherEntries(
+            1,
+            500000,
+            Carbon::today()->setTimeFrom(now()),
+            [
+                ['jenis_item' => 'PAKET', 'paket_id' => 10, 'subtotal' => 200000],
+                ['jenis_item' => 'PAKET', 'paket_id' => 20, 'subtotal' => 300000],
+            ]
+        );
+        $entry = $this->layakDari($entries, 'VOU-PAKET');
+
+        $this->assertTrue($entry['layak']);
+        $this->assertSame([10], $entry['paket_ids']);
+        $this->assertSame(20000.0, (float) $entry['diskon_hitung']);
+    }
+
+    public function test_voucher_produk_tidak_cocok_tidak_layak(): void
+    {
+        $voucher = $this->buatVoucher([
+            'kode' => 'VOU-PRODUK-NO',
+            'minimum_pembelian' => 0,
+        ]);
+        $voucher->produks()->sync([99]);
+
+        $entries = app(PromoKetersediaan::class)->voucherEntries(
+            1,
+            500000,
+            Carbon::today()->setTimeFrom(now()),
+            [['jenis_item' => 'PRODUK', 'produk_id' => 1, 'subtotal' => 500000]]
+        );
+        $entry = $this->layakDari($entries, 'VOU-PRODUK-NO');
+
+        $this->assertFalse($entry['layak']);
+        $this->assertStringContainsString('tidak ada produk yang termasuk', $entry['alasan']);
     }
 
     public function test_voucher_non_aktif_tidak_muncul_di_daftar(): void

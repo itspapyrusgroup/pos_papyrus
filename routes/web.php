@@ -220,6 +220,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/sales-mode/{salesMode}', [SalesModeController::class, 'destroy'])->name('sales-mode.destroy');
 
         Route::get('/promosi', [PromosiController::class, 'index'])->name('promosi');
+        Route::get('/promosi/produk-cari', [PromosiController::class, 'produkCari'])->name('promosi.produk-cari');
         Route::post('/promosi/voucher', [PromosiController::class, 'storeVoucher'])->name('promosi.voucher.store');
         Route::put('/promosi/voucher/{voucherPromosi}', [PromosiController::class, 'updateVoucher'])->name('promosi.voucher.update');
         Route::delete('/promosi/voucher/{voucherPromosi}', [PromosiController::class, 'destroyVoucher'])->name('promosi.voucher.destroy');

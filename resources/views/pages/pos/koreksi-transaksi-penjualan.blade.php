@@ -273,7 +273,7 @@
                                     <option value="__REMOVE__" data-kind="remove" @selected($selectedVoucher === '__REMOVE__')>Hapus voucher/promosi</option>
                                     @foreach($voucherOptions as $voucherOption)
                                         @if($voucherOption['layak'] ?? false)
-                                            <option value="{{ $voucherOption['kode'] }}" data-kind="voucher" data-tipe="{{ $voucherOption['tipe_diskon'] }}" data-nilai="{{ $voucherOption['nilai_diskon'] }}" data-maksimum="{{ $voucherOption['maksimum_diskon'] ?? '' }}" data-minimum="{{ $voucherOption['minimum_pembelian'] }}" @selected($selectedVoucher === $voucherOption['kode'])>
+                                            <option value="{{ $voucherOption['kode'] }}" data-kind="voucher" data-tipe="{{ $voucherOption['tipe_diskon'] }}" data-nilai="{{ $voucherOption['nilai_diskon'] }}" data-maksimum="{{ $voucherOption['maksimum_diskon'] ?? '' }}" data-produk-ids="{{ implode(',', $voucherOption['produk_ids'] ?? []) }}" data-paket-ids="{{ implode(',', $voucherOption['paket_ids'] ?? []) }}" data-minimum="{{ $voucherOption['minimum_pembelian'] }}" @selected($selectedVoucher === $voucherOption['kode'])>
                                                 {{ $voucherOption['kode'] }} — {{ $voucherOption['nama'] }} (diskon {{ $voucherOption['tipe_diskon'] === 'PERSEN' ? number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') . '%' : 'Rp ' . number_format((float) $voucherOption['nilai_diskon'], 0, ',', '.') }})
                                             </option>
                                         @endif
@@ -329,7 +329,7 @@
                                         $selectedPaketId = (int) ($itemOld['paket_id'] ?? $item->paket_id);
                                         $selectedPaket = $paketOptions->firstWhere('id', $selectedPaketId) ?? $item->paket;
                                     @endphp
-                                    <tr class="{{ $isLocked ? 'koreksi-item-locked' : '' }}">
+                                    <tr class="{{ $isLocked ? 'koreksi-item-locked' : '' }}" data-jenis-item="{{ $isPackage ? 'PAKET' : 'PRODUK' }}" data-produk-id="{{ $item->produk_id ?? '' }}" data-paket-id="{{ $item->paket_id ?? '' }}">
                                         <td style="min-width: 260px;">
                                             <input type="hidden" name="items[{{ $index }}][id]" value="{{ $item->id }}">
                                             @if($isPackage)
@@ -376,7 +376,7 @@
                                     </tr>
                                 @endforeach
                                 <template id="newPackageRowTemplate">
-                                    <tr class="new-package-row">
+                                    <tr class="new-package-row" data-jenis-item="PAKET">
                                         <td style="min-width: 260px;">
                                             <div class="package-picker">
                                                 <input type="text" class="form-control package-search-input" placeholder="Ketik nama atau kode paket..." autocomplete="off" required>
@@ -676,12 +676,25 @@
 
         function recalcSummary() {
             let totalItem = 0;
+            const produkSubtotals = {};
+            const paketSubtotals = {};
             const summaryCard = document.getElementById('koreksiSummaryCard');
             let paidTotal = toNumber(summaryCard?.dataset.fixedPaidTotal);
 
             form.querySelectorAll('tbody tr').forEach(function (row) {
                 if (row.querySelector('.item-subtotal')) {
-                    totalItem += recalcRow(row);
+                    const subtotal = recalcRow(row);
+                    totalItem += subtotal;
+                    const jenis = (row.dataset.jenisItem || '').toUpperCase();
+                    if (jenis === 'PRODUK' && row.dataset.produkId) {
+                        const key = String(row.dataset.produkId);
+                        produkSubtotals[key] = (produkSubtotals[key] || 0) + subtotal;
+                    } else if (jenis === 'PAKET') {
+                        const paketId = String(row.querySelector('.package-id-select')?.value || row.dataset.paketId || '');
+                        if (paketId) {
+                            paketSubtotals[paketId] = (paketSubtotals[paketId] || 0) + subtotal;
+                        }
+                    }
                 }
             });
 
@@ -693,15 +706,27 @@
             } else if (voucherOption?.dataset.kind === 'voucher') {
                 const minimum = Math.max(0, toNumber(voucherOption.dataset.minimum));
                 if (totalItem >= minimum) {
+                    const produkIds = String(voucherOption.dataset.produkIds || '')
+                        .split(',')
+                        .map(id => id.trim())
+                        .filter(Boolean);
+                    const paketIds = String(voucherOption.dataset.paketIds || '')
+                        .split(',')
+                        .map(id => id.trim())
+                        .filter(Boolean);
+                    const discountBasis = (produkIds.length > 0 || paketIds.length > 0)
+                        ? produkIds.reduce((sum, id) => sum + (produkSubtotals[id] || 0), 0)
+                            + paketIds.reduce((sum, id) => sum + (paketSubtotals[id] || 0), 0)
+                        : totalItem;
                     const value = Math.max(0, toNumber(voucherOption.dataset.nilai));
                     voucherDiscount = voucherOption.dataset.tipe === 'PERSEN'
-                        ? totalItem * value / 100
+                        ? discountBasis * value / 100
                         : value;
                     const maximum = Math.max(0, toNumber(voucherOption.dataset.maksimum));
                     if (maximum > 0) {
                         voucherDiscount = Math.min(voucherDiscount, maximum);
                     }
-                    voucherDiscount = Math.min(voucherDiscount, totalItem);
+                    voucherDiscount = Math.min(voucherDiscount, discountBasis, totalItem);
                 }
             }
             totalItem = Math.max(totalItem - voucherDiscount, 0);

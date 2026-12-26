@@ -14,7 +14,7 @@ class PromoDistribusiTest extends TestCase
     {
         parent::setUp();
 
-        foreach (['voucher_promosi_cabang', 'voucher_promosi', 'diskon_otomatis_cabang', 'diskon_otomatis_paket', 'diskon_otomatis', 'paket', 'cabang'] as $t) {
+        foreach (['voucher_promosi_paket', 'voucher_promosi_produk', 'voucher_promosi_cabang', 'voucher_promosi', 'produk', 'diskon_otomatis_cabang', 'diskon_otomatis_paket', 'diskon_otomatis', 'paket', 'cabang'] as $t) {
             Schema::dropIfExists($t);
         }
 
@@ -64,6 +64,26 @@ class PromoDistribusiTest extends TestCase
         foreach ([1 => 'Paket Test', 2 => 'Paket Lain'] as $pid => $pnama) {
             \DB::table('paket')->updateOrInsert(['id' => $pid], ['nama' => $pnama, 'status' => true]);
         }
+
+        Schema::create('produk', function ($table) {
+            $table->id();
+            $table->string('kode', 50)->nullable();
+            $table->string('nama');
+            $table->boolean('status')->default(true);
+        });
+
+        Schema::create('voucher_promosi_paket', function ($table) {
+            $table->id();
+            $table->foreignId('voucher_promosi_id');
+            $table->foreignId('paket_id');
+            $table->timestamps();
+        });
+        Schema::create('voucher_promosi_produk', function ($table) {
+            $table->id();
+            $table->foreignId('voucher_promosi_id');
+            $table->foreignId('produk_id');
+            $table->timestamps();
+        });
 
         Schema::create('voucher_promosi', function ($table) {
             $table->id();

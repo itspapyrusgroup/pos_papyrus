@@ -5,8 +5,10 @@ namespace App\Http\Controllers;
 use App\Models\DiskonOtomatis;
 use App\Models\Paket;
 use App\Models\PesananPenjualan;
+use App\Models\Produk;
 use App\Models\VoucherPromosi;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\ValidationException;
 
@@ -21,7 +23,7 @@ class PromosiController extends Controller
             'tab' => ['nullable', 'in:voucher,diskon'],
         ]);
 
-        $voucherQuery = VoucherPromosi::query()->with(['cabang', 'cabangs'])->latest('id');
+        $voucherQuery = VoucherPromosi::query()->with(['cabang', 'cabangs', 'produks:id,kode,nama', 'pakets:id,nama'])->latest('id');
         $diskonQuery = DiskonOtomatis::query()->with(['cabang', 'cabangs', 'pakets:id,nama'])->latest('id');
         $allowedCabangIds = $this->accessibleCabangIds();
 
@@ -61,11 +63,14 @@ class PromosiController extends Controller
             $activeTab = $request->filled('diskon_page') ? 'diskon' : 'voucher';
         }
 
+        $oldProdukIds = collect(request()->old('produk_ids', []))->map(fn ($id) => (int) $id)->filter()->unique()->values()->all();
+
         return view('pages.pos.promosi.index', [
             'voucherList' => $voucherQuery->paginate(10, ['*'], 'voucher_page')->withQueryString(),
             'diskonList' => $diskonQuery->paginate(10, ['*'], 'diskon_page')->withQueryString(),
             'cabangList' => $this->accessibleCabangQuery()->get(['id', 'nama']),
             'paketList' => Paket::query()->where('status', true)->orderBy('nama')->get(['id', 'nama']),
+            'oldProdukList' => !empty($oldProdukIds) ? Produk::query()->whereIn('id', $oldProdukIds)->orderBy('nama')->get(['id', 'kode', 'nama']) : collect(),
             'activeTab' => $activeTab,
         ]);
     }
@@ -81,6 +86,10 @@ class PromosiController extends Controller
             'minimum_pembelian' => ['nullable', 'numeric', 'min:0'],
             'cabang_ids' => ['nullable', 'array'],
             'cabang_ids.*' => ['integer', 'exists:cabang,id'],
+            'produk_ids' => ['nullable', 'array'],
+            'produk_ids.*' => ['integer', 'exists:produk,id'],
+            'paket_ids' => ['nullable', 'array'],
+            'paket_ids.*' => ['integer', 'exists:paket,id'],
             'aktif_mulai' => ['required', 'date'],
             'aktif_sampai' => ['required', 'date', 'after_or_equal:aktif_mulai'],
             'aktif_24_jam' => ['nullable', 'boolean'],
@@ -120,6 +129,8 @@ class PromosiController extends Controller
             'status' => (bool) ($validated['status'] ?? true),
         ]);
         $voucher->cabangs()->sync($cabangIds);
+        $voucher->produks()->sync(collect($validated['produk_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all());
+        $voucher->pakets()->sync(collect($validated['paket_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all());
 
         return redirect()->route('promosi')->with('success', 'Voucher promosi berhasil ditambahkan.');
     }
@@ -137,6 +148,10 @@ class PromosiController extends Controller
             'minimum_pembelian' => ['nullable', 'numeric', 'min:0'],
             'cabang_ids' => ['nullable', 'array'],
             'cabang_ids.*' => ['integer', 'exists:cabang,id'],
+            'produk_ids' => ['nullable', 'array'],
+            'produk_ids.*' => ['integer', 'exists:produk,id'],
+            'paket_ids' => ['nullable', 'array'],
+            'paket_ids.*' => ['integer', 'exists:paket,id'],
             'aktif_mulai' => ['required', 'date'],
             'aktif_sampai' => ['required', 'date', 'after_or_equal:aktif_mulai'],
             'aktif_24_jam' => ['nullable', 'boolean'],
@@ -175,6 +190,8 @@ class PromosiController extends Controller
             'status' => (bool) ($validated['status'] ?? true),
         ]);
         $voucherPromosi->cabangs()->sync($cabangIds);
+        $voucherPromosi->produks()->sync(collect($validated['produk_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all());
+        $voucherPromosi->pakets()->sync(collect($validated['paket_ids'] ?? [])->map(fn ($id) => (int) $id)->filter()->unique()->values()->all());
 
         return redirect()->route('promosi')->with('success', 'Voucher promosi berhasil diperbarui.');
     }
@@ -201,8 +218,35 @@ class PromosiController extends Controller
             return redirect()->route('promosi')->with('success', 'Voucher sudah dipakai transaksi dan tetap Non Aktif.');
         }
 
+        $voucherPromosi->produks()->detach();
+        $voucherPromosi->pakets()->detach();
         $voucherPromosi->delete();
         return redirect()->route('promosi')->with('success', 'Voucher promosi berhasil dihapus.');
+    }
+
+    public function produkCari(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        $produk = Produk::query()
+            ->where('status', true)
+            ->when($q !== '', function ($builder) use ($q) {
+                $builder->where(function ($inner) use ($q) {
+                    $inner->where('nama', 'like', '%' . $q . '%')
+                        ->orWhere('kode', 'like', '%' . $q . '%');
+                });
+            })
+            ->orderBy('nama')
+            ->limit(30)
+            ->get(['id', 'kode', 'nama']);
+
+        return response()->json([
+            'results' => $produk->map(fn ($p) => [
+                'id' => (int) $p->id,
+                'text' => trim(($p->kode ? $p->kode . ' - ' : '') . $p->nama),
+                'kode' => $p->kode,
+                'nama' => $p->nama,
+            ])->values(),
+        ]);
     }
 
     public function storeDiskonOtomatis(Request $request)

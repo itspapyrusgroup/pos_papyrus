@@ -404,6 +404,7 @@ return [
         'sales-mode.update' => 'sales_mode.update',
         'sales-mode.destroy' => 'sales_mode.delete',
         'promosi' => 'promosi.read',
+        'promosi.produk-cari' => 'promosi.read',
         'promosi.voucher.store' => 'promosi.create',
         'promosi.voucher.update' => 'promosi.update',
         'promosi.voucher.destroy' => 'promosi.delete',

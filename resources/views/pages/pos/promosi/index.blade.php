@@ -209,6 +209,7 @@
                                 <th>Maks Diskon</th>
                                 <th>Min</th>
                                 <th>Cabang</th>
+                                <th>Produk</th>
                                 <th>Paket</th>
                                 <th>Periode Aktif</th>
                                 <th>Hari Aktif</th>
@@ -232,6 +233,20 @@
                                         {{ $cabangNames->implode(', ') }}
                                     @else
                                         {{ $v->cabang->nama ?? 'Semua Cabang' }}
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($v->produks->isNotEmpty())
+                                        <span title="{{ $v->produks->pluck('nama')->implode(', ') }}">{{ \Illuminate\Support\Str::limit($v->produks->pluck('nama')->implode(', '), 60) }}</span>
+                                    @else
+                                        Semua Produk
+                                    @endif
+                                </td>
+                                <td>
+                                    @if($v->pakets->isNotEmpty())
+                                        <span title="{{ $v->pakets->pluck('nama')->implode(', ') }}">{{ \Illuminate\Support\Str::limit($v->pakets->pluck('nama')->implode(', '), 60) }}</span>
+                                    @else
+                                        Semua Paket
                                     @endif
                                 </td>
                                 <td>{{ $v->aktif_mulai?->format('d-m-Y') }} s/d {{ $v->aktif_sampai?->format('d-m-Y') }}
@@ -278,7 +293,7 @@
                             </tr>
                             @empty
                             <tr>
-                                <td colspan="12" class="text-center text-muted">Belum ada voucher.</td>
+                                <td colspan="13" class="text-center text-muted">Belum ada voucher.</td>
                             </tr>
                             @endforelse
                         </tbody>
@@ -414,6 +429,27 @@
                                     @endforeach
                                 </select>
                                 <small class="text-muted">Kosongkan untuk semua cabang.</small>
+                            </div>
+                            <div class="col-12">
+                                <label class="form-label">Produk Berlaku (Multiple)</label>
+                                <select name="produk_ids[]" class="form-select produk-select w-100"
+                                    data-placeholder="Cari kode / nama produk" multiple>
+                                    @foreach($oldProdukList as $produkOld)
+                                        <option value="{{ $produkOld->id }}" selected>{{ trim(($produkOld->kode ? $produkOld->kode . ' - ' : '') . $produkOld->nama) }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Kosongkan untuk semua produk. Jika diisi, diskon hanya dihitung dari produk yang dipilih.</small>
+                            </div>
+                            <div class="col-12">
+                                @php($oldPaketIds = collect(old('paket_ids', []))->map(fn ($id) => (int) $id)->all())
+                                <label class="form-label">Paket Berlaku (Multiple)</label>
+                                <select name="paket_ids[]" class="form-select multiple-select w-100"
+                                    data-placeholder="Pilih satu / beberapa paket" multiple>
+                                    @foreach($paketList as $paket)
+                                        <option value="{{ $paket->id }}" @selected(in_array((int) $paket->id, $oldPaketIds, true))>{{ $paket->nama }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Kosongkan untuk semua paket. Jika diisi, diskon hanya dihitung dari paket yang dipilih.</small>
                             </div>
                             <div class="col-md-3"><label class="form-label">Aktif Mulai</label><input type="date"
                                     name="aktif_mulai" class="form-control" required></div>
@@ -623,6 +659,27 @@
                                 </select>
                                 <small class="text-muted">Kosongkan untuk semua cabang.</small>
                             </div>
+                            <div class="col-12">
+                                <label class="form-label">Produk Berlaku (Multiple)</label>
+                                <select name="produk_ids[]" class="form-select produk-select w-100"
+                                    data-placeholder="Cari kode / nama produk" multiple>
+                                    @foreach($v->produks as $produk)
+                                        <option value="{{ $produk->id }}" selected>{{ trim(($produk->kode ? $produk->kode . ' - ' : '') . $produk->nama) }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Kosongkan untuk semua produk. Jika diisi, diskon hanya dihitung dari produk yang dipilih.</small>
+                            </div>
+                            <div class="col-12">
+                                @php($voucherPaketIds = $v->pakets->pluck('id')->map(fn ($id) => (int) $id)->all())
+                                <label class="form-label">Paket Berlaku (Multiple)</label>
+                                <select name="paket_ids[]" class="form-select multiple-select w-100"
+                                    data-placeholder="Pilih satu / beberapa paket" multiple>
+                                    @foreach($paketList as $paket)
+                                        <option value="{{ $paket->id }}" @selected(in_array((int) $paket->id, $voucherPaketIds, true))>{{ $paket->nama }}</option>
+                                    @endforeach
+                                </select>
+                                <small class="text-muted">Kosongkan untuk semua paket. Jika diisi, diskon hanya dihitung dari paket yang dipilih.</small>
+                            </div>
                             <div class="col-md-3"><label class="form-label">Aktif Mulai</label><input type="date"
                                     name="aktif_mulai" class="form-control" required
                                     value="{{ $v->aktif_mulai?->format('Y-m-d') }}"></div>
@@ -814,25 +871,51 @@
 @push('scripts')
     <script>
         (function () {
+            const produkUrl = @json(route('promosi.produk-cari'));
+
             function initModalSelect2(modalEl) {
                 if (!modalEl || typeof window.jQuery === 'undefined') return;
 
                 const $ = window.jQuery;
                 const $modal = $(modalEl);
-                const $selects = $modal.find('select.multiple-select');
+                const $selects = $modal.find('select.multiple-select, select.produk-select');
 
                 $selects.each(function () {
                     const $el = $(this);
                     if ($el.data('select2')) {
                         $el.select2('destroy');
                     }
-                    $el.select2({
+                    const isProduk = $el.hasClass('produk-select');
+                    const selectConfig = {
                         theme: 'bootstrap4',
                         width: '100%',
                         placeholder: $el.data('placeholder') || 'Pilih cabang',
                         allowClear: true,
                         dropdownParent: $modal,
-                    });
+                    };
+                    if (isProduk) {
+                        selectConfig.minimumInputLength = 0;
+                        selectConfig.ajax = {
+                            url: produkUrl,
+                            dataType: 'json',
+                            delay: 250,
+                            data: function (params) {
+                                return { q: params.term || '' };
+                            },
+                            processResults: function (data) {
+                                return { results: (data && data.results) ? data.results : [] };
+                            },
+                        };
+                        selectConfig.language = {
+                            noResults: function () { return 'Produk tidak ditemukan'; },
+                            searching: function () { return 'Mencari…'; },
+                        };
+                    }
+                    $el.select2(selectConfig);
+
+                    if (isProduk) {
+                        return;
+                    }
 
                     $el.off('select2:open.promoQuick').on('select2:open.promoQuick', function () {
                         window.setTimeout(function () {

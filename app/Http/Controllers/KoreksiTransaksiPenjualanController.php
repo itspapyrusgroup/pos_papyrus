@@ -48,11 +48,13 @@ class KoreksiTransaksiPenjualanController extends Controller
         $booking = $order
             ? BookingStudio::query()->where('pesanan_penjualan_id', $order->id)->latest('id')->first()
             : null;
+        $activeOrderItems = $order ? $order->items->where('is_void', false)->values() : collect();
         $voucherOptions = $order
             ? app(\App\Services\PromoKetersediaan::class)->voucherEntries(
                 (int) $order->cabang_id,
-                (float) $order->items->where('is_void', false)->sum('subtotal'),
-                now()
+                (float) $activeOrderItems->sum('subtotal'),
+                now(),
+                $this->voucherItemPayload($activeOrderItems)
             )
             : [];
 
@@ -390,10 +392,12 @@ class KoreksiTransaksiPenjualanController extends Controller
                 ]);
             }
 
-            $itemTotal = (float) PesananPenjualanItem::query()
+            $activeItemsForPromo = PesananPenjualanItem::query()
                 ->where('pesanan_penjualan_id', (int) $order->id)
                 ->where('is_void', false)
-                ->sum('subtotal');
+                ->get(['produk_id', 'paket_id', 'subtotal']);
+            $itemTotal = round((float) $activeItemsForPromo->sum('subtotal'), 2);
+            $voucherItemPayload = $this->voucherItemPayload($activeItemsForPromo);
 
             $oldPromoCode = trim((string) $order->promo_kode);
             $oldPromoSource = strtoupper(trim((string) $order->promo_sumber));
@@ -411,7 +415,8 @@ class KoreksiTransaksiPenjualanController extends Controller
                 $voucherEntry = collect(app(\App\Services\PromoKetersediaan::class)->voucherEntries(
                     $targetCabangId,
                     $itemTotal,
-                    now()
+                    now(),
+                    $voucherItemPayload
                 ))->first(fn (array $entry) => strtoupper((string) $entry['kode']) === strtoupper($selection));
 
                 if (!$voucherEntry || empty($voucherEntry['layak'])) {
@@ -521,6 +526,16 @@ class KoreksiTransaksiPenjualanController extends Controller
         return redirect()
             ->route('koreksi-transaksi-penjualan', ['no_ko' => trim((string) $data['no_ko']), 'cabang_id' => (int) $data['cabang_id']])
             ->with('success', 'Koreksi transaksi berhasil disimpan.');
+    }
+
+    private function voucherItemPayload($items): array
+    {
+        return collect($items)->map(fn ($item) => [
+            'jenis_item' => $item->paket_id ? 'PAKET' : 'PRODUK',
+            'produk_id' => $item->produk_id ? (int) $item->produk_id : null,
+            'paket_id' => $item->paket_id ? (int) $item->paket_id : null,
+            'subtotal' => (float) $item->subtotal,
+        ])->values()->all();
     }
 
     private function findOrderByKo(string $noKo, int $cabangId): ?PesananPenjualan

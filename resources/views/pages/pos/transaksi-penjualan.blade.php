@@ -718,6 +718,8 @@
         function applyPromoDiscountToRows() {
             normalizeRowDiscountFromPromo();
             if (!selectedPromo) return;
+            // Voucher selalu order-level; hanya promo OTOMATIS per paket yang didistribusikan ke baris.
+            if (String(selectedPromo.sumber || '').toUpperCase() !== 'OTOMATIS') return;
 
             const promoTotal = Math.max(parseFloat(selectedPromo.diskon_hitung || 0), 0);
             if (promoTotal <= 0) return;
@@ -1136,21 +1138,51 @@
             const newSub = Math.max((harga * qty) - diskon, 0);
             tr.find('.item-subtotal').text(formatRupiah(newSub));
         }
-        function computePromoDiscountFromMeta(promo, basis) {
+        function getVoucherEligibleSubtotal(produkIds, paketIds) {
+            const allowedProduk = new Set((produkIds || []).map(id => String(id)));
+            const allowedPaket = new Set((paketIds || []).map(id => String(id)));
+            if (!allowedProduk.size && !allowedPaket.size) return 0;
+            let total = 0;
+            $('#product-table-body tr').each(function () {
+                if ($(this).find('td[colspan]').length) return;
+                if (isExistingRow(this)) {
+                    const existingId = parseInt($(this).data('existing-id') || 0, 10);
+                    const saved = (koState.order?.items || []).find(item => parseInt(item.id, 10) === existingId);
+                    if (!saved) return;
+                    const jenis = String(saved.jenis_item || '').toUpperCase();
+                    const cocok = (jenis === 'PRODUK' && allowedProduk.has(String(saved.produk_id || '')))
+                        || (jenis === 'PAKET' && allowedPaket.has(String(saved.paket_id || '')));
+                    if (!cocok) return;
+                    total += Math.max(calculateExistingRowMetrics(this).subtotalBaru, 0);
+                    return;
+                }
+                const jenis = String($(this).data('item-type') || '').toUpperCase();
+                const itemId = String($(this).data('item-id') || '');
+                const cocok = (jenis === 'PRODUK' && allowedProduk.has(itemId))
+                    || (jenis === 'PAKET' && allowedPaket.has(itemId));
+                if (!cocok) return;
+                const harga = parseCurrencyInput($(this).find('.item-harga').val());
+                const qty = parseFloat($(this).find('.item-qty').val()) || 0;
+                total += Math.max((harga * qty) - getManualRowDiscount(this), 0);
+            });
+            return roundMoney(total);
+        }
+        function computePromoDiscountFromMeta(promo, basis, discountBasis) {
             if (!promo) return 0;
             const net = Math.max(roundMoney(basis), 0);
+            const eligible = Math.max(roundMoney(discountBasis === undefined ? basis : discountBasis), 0);
             const minimum = Math.max(parseFloat(promo.minimum_pembelian || 0), 0);
             if (net < minimum) return 0;
             const tipe = String(promo.tipe_diskon || '').toUpperCase();
             const nilai = Math.max(parseFloat(promo.nilai_diskon || 0), 0);
-            let discount = tipe === 'PERSEN' ? net * nilai / 100 : nilai;
+            let discount = tipe === 'PERSEN' ? eligible * nilai / 100 : nilai;
             const maximum = promo.maksimum_diskon !== null && promo.maksimum_diskon !== undefined && promo.maksimum_diskon !== ''
                 ? Math.max(parseFloat(promo.maksimum_diskon), 0)
                 : 0;
             if (maximum > 0) {
                 discount = Math.min(discount, maximum);
             }
-            return roundMoney(Math.min(Math.max(discount, 0), net));
+            return roundMoney(Math.min(Math.max(discount, 0), eligible, net));
         }
         function getPromoDiscount(netItem) {
             if (!selectedPromo) return 0;
@@ -1162,7 +1194,15 @@
                 && selectedPromo.paket_ids.length > 0) {
                 return roundMoney(Math.min(Math.max(parseFloat(selectedPromo.diskon_hitung || 0), 0), basis));
             }
-            return computePromoDiscountFromMeta(selectedPromo, basis);
+            let discountBasis = basis;
+            if (String(selectedPromo.sumber || '').toUpperCase() === 'VOUCHER') {
+                const produkIds = Array.isArray(selectedPromo.produk_ids) ? selectedPromo.produk_ids : [];
+                const paketIds = Array.isArray(selectedPromo.paket_ids) ? selectedPromo.paket_ids : [];
+                if (produkIds.length > 0 || paketIds.length > 0) {
+                    discountBasis = getVoucherEligibleSubtotal(produkIds, paketIds);
+                }
+            }
+            return computePromoDiscountFromMeta(selectedPromo, basis, discountBasis);
         }
         // Promo distribusi-per-paket (OTOMATIS dengan paket_ids) mengurangi subtotal baris.
         function isPromoDistribusiKeBaris() {
@@ -1696,6 +1736,7 @@
                     if (itemId && qty > 0) payloadItems.push({
                         jenis_item: itemType === 'PAKET' ? 'PAKET' : 'PRODUK',
                         paket_id: itemType === 'PAKET' ? itemId : null,
+                        produk_id: itemType === 'PRODUK' ? itemId : null,
                         qty, harga, diskon
                     });
                     return;
@@ -1709,6 +1750,7 @@
                 payloadItems.push({
                     jenis_item: itemType === 'PAKET' ? 'PAKET' : 'PRODUK',
                     paket_id: itemType === 'PAKET' ? itemId : null,
+                    produk_id: itemType === 'PRODUK' ? itemId : null,
                     qty: qty,
                     harga: harga,
                     diskon: diskon
