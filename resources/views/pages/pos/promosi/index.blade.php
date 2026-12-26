@@ -73,6 +73,23 @@
         border-color: color-mix(in srgb, var(--bs-primary, #0d6efd) 55%, var(--bs-border-color, #ced4da));
         box-shadow: 0 0 0 0.2rem color-mix(in srgb, var(--bs-primary, #0d6efd) 18%, transparent);
     }
+
+    .promo-modal .promo-select-all {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        padding: 0.5rem;
+        background-color: var(--bs-body-bg, #fff);
+        border-bottom: 1px solid var(--bs-border-color, #ced4da);
+    }
+
+    .promo-modal .promo-select-all .promo-select-hint {
+        flex: 1 1 12rem;
+        min-width: 0;
+        color: var(--bs-secondary-color, #6c757d);
+        font-size: 0.78rem;
+    }
 </style>
 @endpush
 
@@ -800,11 +817,12 @@
             function initModalSelect2(modalEl) {
                 if (!modalEl || typeof window.jQuery === 'undefined') return;
 
-                const $modal = window.jQuery(modalEl);
+                const $ = window.jQuery;
+                const $modal = $(modalEl);
                 const $selects = $modal.find('select.multiple-select');
 
                 $selects.each(function () {
-                    const $el = window.jQuery(this);
+                    const $el = $(this);
                     if ($el.data('select2')) {
                         $el.select2('destroy');
                     }
@@ -814,6 +832,87 @@
                         placeholder: $el.data('placeholder') || 'Pilih cabang',
                         allowClear: true,
                         dropdownParent: $modal,
+                    });
+
+                    $el.off('select2:open.promoQuick').on('select2:open.promoQuick', function () {
+                        window.setTimeout(function () {
+                            const instance = $el.data('select2');
+                            if (!instance) return;
+                            const $search = instance.$container.find('.select2-search__field');
+                            const $dropdown = $modal.find('.select2-dropdown').filter(':visible').last();
+                            if (!$dropdown.length) return;
+
+                            let $bar = $dropdown.find('.promo-select-all');
+                            if (!$bar.length) {
+                                $bar = $('<div class="promo-select-all">' +
+                                    '<span class="promo-select-hint">Ketik kata kunci lalu pilih semua yang cocok.</span>' +
+                                    '<button type="button" class="btn btn-sm btn-outline-secondary js-kosongkan-pilihan">Kosongkan</button>' +
+                                    '<button type="button" class="btn btn-sm btn-primary js-pilih-semua-hasil" disabled>Pilih semua hasil</button>' +
+                                    '</div>');
+                                $dropdown.prepend($bar);
+                                $bar.on('mousedown', 'button', function (event) {
+                                    event.preventDefault();
+                                });
+                            }
+
+                            const $selectAll = $bar.find('.js-pilih-semua-hasil');
+                            const $clear = $bar.find('.js-kosongkan-pilihan');
+
+                            function cocokDengan(kataKunci) {
+                                const term = String(kataKunci || '').trim().toLowerCase();
+                                if (term === '') return [];
+                                return $el.find('option').filter(function () {
+                                    return String(this.value) !== '' && $(this).text().toLowerCase().indexOf(term) !== -1;
+                                });
+                            }
+
+                            function updateQuickSelect() {
+                                const term = String($search.val() || '').trim().toLowerCase();
+                                const $cocok = cocokDengan(term);
+                                const belumDipilih = $cocok.filter(function () { return !this.selected; }).length;
+                                if (term === '') {
+                                    $selectAll.prop('disabled', true).text('Pilih semua hasil');
+                                    $bar.find('.promo-select-hint').text('Ketik kata kunci (mis. PKT) lalu klik Pilih semua hasil.');
+                                } else if ($cocok.length === 0) {
+                                    $selectAll.prop('disabled', true).text('Tidak ada hasil');
+                                    $bar.find('.promo-select-hint').text('Tidak ada pilihan yang cocok dengan "' + term + '".');
+                                } else if (belumDipilih === 0) {
+                                    $selectAll.prop('disabled', true).text('Semua sudah dipilih');
+                                    $bar.find('.promo-select-hint').text($cocok.length + ' hasil cocok sudah dipilih.');
+                                } else {
+                                    $selectAll.prop('disabled', false).text('Pilih semua hasil (' + belumDipilih + ')');
+                                    $bar.find('.promo-select-hint').text($cocok.length + ' hasil cocok dengan "' + term + '".');
+                                }
+                            }
+
+                            $search.off('input.promoQuick').on('input.promoQuick', function () {
+                                window.setTimeout(updateQuickSelect, 0);
+                            });
+
+                            $selectAll.off('click.promoQuick').on('click.promoQuick', function () {
+                                const term = String($search.val() || '').trim().toLowerCase();
+                                const $cocok = cocokDengan(term);
+                                if (!$cocok.length) return;
+                                const selected = ($el.val() || []).map(String);
+                                $cocok.each(function () {
+                                    const value = String(this.value);
+                                    if (selected.indexOf(value) === -1) {
+                                        selected.push(value);
+                                    }
+                                });
+                                $el.val(selected).trigger('change');
+                                updateQuickSelect();
+                                if ($search.length) $search.trigger('focus');
+                            });
+
+                            $clear.off('click.promoQuick').on('click.promoQuick', function () {
+                                $el.val([]).trigger('change');
+                                updateQuickSelect();
+                                if ($search.length) $search.trigger('focus');
+                            });
+
+                            updateQuickSelect();
+                        }, 30);
                     });
                 });
             }
