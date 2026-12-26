@@ -180,5 +180,5 @@
 
 @push('scripts')
   <script>window.PR_FORM = { produkUrl: @json(route('procurement.pr.produk-cari')), produkDariSupplierUrl: @json(route('procurement.pr.produk-dari-supplier')), jalurUrl: @json(route('procurement.pr.jalur')), prId: @json($edit ? $pr->id : null) };</script>
-  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=8"></script>
+  <script src="{{ asset('assets/procurement/pr-form.js') }}?v=9"></script>
 @endpush

@@ -72,6 +72,37 @@
     return $row;
   }
 
+  function barisKosong($row) {
+    var baru = $row.find('.js-baru').is(':checked');
+    var produk = String($row.find('.js-produk').val() || '').trim();
+    var namaBebas = String($row.find('.js-nama-bebas').val() || '').trim();
+    var satuan = String($row.find('.js-satuan').val() || '').trim();
+    var pemasok = String($row.find('select[name="pemasok_usulan_id[]"]').val() || '').trim();
+    var catatan = String($row.find('input[name="catatan_item[]"]').val() || '').trim();
+    var harga = parseFloat($row.find('.js-harga').val()) || 0;
+    var qty = parseFloat($row.find('.js-qty').val()) || 0;
+
+    if (harga > 0 || pemasok !== '' || catatan !== '' || Math.abs(qty - 1) > 0.00001) {
+      return false;
+    }
+    if (baru) {
+      return namaBebas === '' && satuan === '';
+    }
+
+    return produk === '' && namaBebas === '';
+  }
+
+  function buangBarisKosong() {
+    var $rows = $list.children('.pp-item');
+    var $kosong = $rows.filter(function () { return barisKosong($(this)); });
+    if ($kosong.length === 0) { return; }
+    if ($kosong.length < $rows.length) {
+      $kosong.remove();
+      nomori();
+      recalc();
+    }
+  }
+
   function nomori() {
     var $rows = $list.children('.pp-item');
     var tinggalSatu = $rows.length <= 1;
@@ -237,15 +268,32 @@
   $('#tambahDariSupplier').on('click', function () {
     var supplierId = $('#supplierPilih').val();
     var $checked = $('#supplierBarangList .js-supplier-item:checked');
-    if ($checked.length === 0) { return; }
+    if ($checked.length === 0) {
+      Swal.fire('Pilih barang', 'Centang minimal satu barang dari supplier terlebih dahulu.', 'warning');
+      return;
+    }
 
     // Kumpulkan produk_id yang sudah ada di list agar tidak duplikat.
     var sudahAda = {};
     $list.find('.js-produk').each(function () { if ($(this).val()) { sudahAda[$(this).val()] = true; } });
 
+    var dipilih = [];
     $checked.each(function () {
       var d = $(this).data();
-      if (sudahAda[String(d.id)]) { return; } // skip duplikat
+      if (sudahAda[String(d.id)]) { return; }
+      sudahAda[String(d.id)] = true;
+      dipilih.push(d);
+    });
+
+    if (dipilih.length === 0) {
+      Swal.fire('Sudah ada', 'Semua barang yang dipilih sudah ada di daftar.', 'info');
+      return;
+    }
+
+    // Baris kosong bawaan form / sisa "Tambah Barang" tidak perlu dipertahankan.
+    $list.children('.pp-item').filter(function () { return barisKosong($(this)); }).remove();
+
+    dipilih.forEach(function (d) {
       var $row = tambahBaris();
       var $sel = $row.find('.js-produk');
       // Inject option ke select2 lalu trigger select.
@@ -256,11 +304,12 @@
       if (d.harga) { $row.find('.js-harga').val(d.harga); }
       // Set supplier usulan ke supplier yang dipilih.
       $row.find('select[name="pemasok_usulan_id[]"]').val(supplierId);
-      sudahAda[String(d.id)] = true;
     });
 
     // Reset panel.
     $checked.prop('checked', false);
+    buangBarisKosong();
+    nomori();
     recalc();
   });
 
@@ -271,6 +320,20 @@
   var formPr = document.getElementById('formPr');
   if (formPr) {
     formPr.addEventListener('submit', function (e) {
+      var $rows = $list.children('.pp-item');
+      var $kosong = $rows.filter(function () { return barisKosong($(this)); });
+      if ($kosong.length > 0) {
+        if ($kosong.length < $rows.length) {
+          $kosong.remove();
+          nomori();
+          recalc();
+        } else {
+          e.preventDefault();
+          Swal.fire('Validasi', 'Tambahkan minimal satu barang terlebih dahulu.', 'warning');
+          return;
+        }
+      }
+
       var btn = e.submitter;
       if (!btn || btn.value !== 'ajukan' || formPr.dataset.konfirmasiAjukan === '1') { return; }
       e.preventDefault();
