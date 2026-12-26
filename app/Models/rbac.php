@@ -166,7 +166,7 @@ return [
         ['kode' => 'produksi.pekerjaan_dg.view', 'modul' => 'produksi.pekerjaan_dg', 'aksi' => 'read', 'label' => 'Lihat Pekerjaan DG'],
         ['kode' => 'produksi.daftar_qc.view', 'modul' => 'produksi.daftar_qc', 'aksi' => 'read', 'label' => 'Lihat Daftar QC'],
         ['kode' => 'studio.antrian.view', 'modul' => 'studio.antrian', 'aksi' => 'read', 'label' => 'Lihat Antrian Studio'],
-        ['kode' => 'studio.nxtether.manage', 'modul' => 'studio.nxtether', 'aksi' => 'manage', 'label' => 'Pilih Folder NX Tether'],
+        ['kode' => 'studio.digicam.manage', 'modul' => 'studio.digicam', 'aksi' => 'manage', 'label' => 'Pilih Folder Digicam'],
         ['kode' => 'studio.display_customer.view', 'modul' => 'studio.display_customer', 'aksi' => 'read', 'label' => 'Lihat Display Antrian Customer'],
         ['kode' => 'studio.audio_announcer.view', 'modul' => 'studio.audio_announcer', 'aksi' => 'read', 'label' => 'Lihat Audio Announcer Studio'],
         ['kode' => 'cs.konfirmasi.view', 'modul' => 'cs.konfirmasi', 'aksi' => 'read', 'label' => 'Lihat Konfirmasi'],

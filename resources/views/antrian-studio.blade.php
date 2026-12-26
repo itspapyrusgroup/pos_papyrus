@@ -54,14 +54,15 @@
         </div>
     </div>
 
-    <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2 mb-3" id="nxtether_panel">
-        <strong>NX Tether:</strong>
-        <span id="nxtether_status" class="badge bg-secondary">Memeriksa pendamping lokal…</span>
-        @if(auth()->user()?->permissions()->contains('kode', 'studio.nxtether.manage'))
+    <div class="alert alert-secondary d-flex flex-wrap align-items-center gap-2 mb-3" id="digicam_panel">
+        <strong>Digicam:</strong>
+        <span id="digicam_status" class="badge bg-secondary">Memeriksa pendamping lokal…</span>
+        @if(auth()->user()?->permissions()->contains('kode', 'studio.digicam.manage'))
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn_source_folder">Pilih Folder Sumber</button>
             <button type="button" class="btn btn-sm btn-outline-primary" id="btn_destination_folder">Pilih Folder Tujuan</button>
         @endif
-        <small class="text-muted" id="nxtether_folder_info">Folder belum dipilih.</small>
+        <small class="text-muted" id="digicam_folder_info">Folder belum dipilih.</small>
+        <small class="w-100 text-muted" id="digicam_copy_info">Mulai sesi foto untuk menyalin hasil Digicam.</small>
         <small class="w-100 text-muted">Foto masuk ke Foto Studio/Tahun/Bulan/Tanggal/No KO Nama Customer (Fotografer - Studio) saat sesi aktif.</small>
     </div>
 
@@ -140,7 +141,7 @@
             const URL_CALL = @json(url('/antrian-studio'));
             const URL_TRACKING_DETAIL_BASE = @json(url('/antrian-studio'));
             const URL_TRACKING_TOGGLE_BASE = @json(url('/antrian-studio'));
-            const NXTETHER_BRIDGE_URL = 'http://127.0.0.1:18765/status';
+            const DIGICAM_BRIDGE_URL = 'http://127.0.0.1:18765/status';
             let boardData = @json($boardData ?? []);
             let lastBoardSignature = '';
             let currentTrackingQueueId = null;
@@ -151,10 +152,12 @@
             let lastKnownQueueId = 0;
             let sourceDirectoryHandle = null;
             let destinationDirectoryHandle = null;
-            let nxTetherRunning = false;
+            let digicamRunning = false;
             let folderScanBusy = false;
             const processedPhotoKeys = new Set();
-            const sourceBaselineNames = new Set();
+            const sourceBaselineFiles = new Map();
+            const PHOTO_FOLDER_DB_NAME = 'pos-papyrus-studio';
+            const PHOTO_FOLDER_STORE_NAME = 'photo-folders';
             const monthNamesId = [
                 'JANUARI', 'FEBRUARI', 'MARET', 'APRIL', 'MEI', 'JUNI',
                 'JULI', 'AGUSTUS', 'SEPTEMBER', 'OKTOBER', 'NOVEMBER', 'DESEMBER'
@@ -246,6 +249,67 @@
                 return div.innerHTML;
             }
 
+            function openPhotoFolderDatabase() {
+                return new Promise((resolve, reject) => {
+                    const request = indexedDB.open(PHOTO_FOLDER_DB_NAME, 1);
+                    request.onupgradeneeded = () => {
+                        if (!request.result.objectStoreNames.contains(PHOTO_FOLDER_STORE_NAME)) {
+                            request.result.createObjectStore(PHOTO_FOLDER_STORE_NAME);
+                        }
+                    };
+                    request.onsuccess = () => resolve(request.result);
+                    request.onerror = () => reject(request.error);
+                });
+            }
+
+            async function savePhotoFolderState() {
+                const database = await openPhotoFolderDatabase();
+                try {
+                    await new Promise((resolve, reject) => {
+                        const transaction = database.transaction(PHOTO_FOLDER_STORE_NAME, 'readwrite');
+                        transaction.objectStore(PHOTO_FOLDER_STORE_NAME).put({
+                            source: sourceDirectoryHandle,
+                            destination: destinationDirectoryHandle,
+                            sourceBaselineFiles: Array.from(sourceBaselineFiles.entries()),
+                        }, 'selection');
+                        transaction.oncomplete = resolve;
+                        transaction.onerror = () => reject(transaction.error);
+                        transaction.onabort = () => reject(transaction.error);
+                    });
+                } finally {
+                    database.close();
+                }
+            }
+
+            async function restorePhotoFolderState() {
+                try {
+                    const database = await openPhotoFolderDatabase();
+                    const saved = await new Promise((resolve, reject) => {
+                        const transaction = database.transaction(PHOTO_FOLDER_STORE_NAME, 'readonly');
+                        const request = transaction.objectStore(PHOTO_FOLDER_STORE_NAME).get('selection');
+                        request.onsuccess = () => resolve(request.result);
+                        request.onerror = () => reject(request.error);
+                    });
+                    database.close();
+                    if (!saved) return;
+
+                    sourceDirectoryHandle = saved.source || null;
+                    destinationDirectoryHandle = saved.destination || null;
+                    sourceBaselineFiles.clear();
+                    for (const [name, signature] of saved.sourceBaselineFiles || []) {
+                        sourceBaselineFiles.set(name, signature);
+                    }
+                    updatePhotoFolderLabel();
+                    if (sourceDirectoryHandle || destinationDirectoryHandle) {
+                        $('#digicam_copy_info').text('Folder dipulihkan. Jika izin kedaluwarsa, pilih folder terkait sekali lagi.');
+                    }
+                    scanDigicamPhotos();
+                } catch (error) {
+                    console.warn('Tidak dapat memulihkan folder foto:', error);
+                    $('#digicam_copy_info').text('Pilihan folder tidak dapat dipulihkan. Pilih folder sumber dan tujuan lagi.');
+                }
+            }
+
             async function choosePhotoFolder(kind) {
                 if (!window.showDirectoryPicker) {
                     Swal.fire({ icon: 'error', title: 'Browser tidak mendukung', text: 'Gunakan Chrome atau Edge versi terbaru untuk memilih folder.' });
@@ -255,9 +319,12 @@
                     const handle = await window.showDirectoryPicker({ mode: 'readwrite' });
                     if (kind === 'source') {
                         sourceDirectoryHandle = handle;
-                        sourceBaselineNames.clear();
+                        sourceBaselineFiles.clear();
                         for await (const [name, entry] of handle.entries()) {
-                            if (entry.kind === 'file') sourceBaselineNames.add(name);
+                            if (entry.kind === 'file') {
+                                const file = await entry.getFile();
+                                sourceBaselineFiles.set(name, `${file.size}:${file.lastModified}`);
+                            }
                         }
                     } else {
                         if (sourceDirectoryHandle && await sourceDirectoryHandle.isSameEntry(handle)) {
@@ -266,8 +333,9 @@
                         }
                         destinationDirectoryHandle = handle;
                     }
+                    await savePhotoFolderState();
                     updatePhotoFolderLabel();
-                    scanNxtetherPhotos();
+                    scanDigicamPhotos();
                 } catch (error) {
                     if (error?.name !== 'AbortError') {
                         Swal.fire({ icon: 'error', title: 'Gagal memilih folder', text: error?.message || 'Izin folder tidak diberikan.' });
@@ -278,29 +346,27 @@
             function updatePhotoFolderLabel() {
                 const source = sourceDirectoryHandle?.name || 'belum dipilih';
                 const destination = destinationDirectoryHandle?.name || 'belum dipilih';
-                $('#nxtether_folder_info').text(`Sumber: ${source} · Tujuan: ${destination}`);
+                $('#digicam_folder_info').text(`Sumber: ${source} · Tujuan: ${destination}`);
             }
 
-            async function refreshNxtetherStatus() {
+            async function refreshDigicamStatus() {
                 try {
-                    const response = await fetch(NXTETHER_BRIDGE_URL, { cache: 'no-store' });
+                    const response = await fetch(DIGICAM_BRIDGE_URL, { cache: 'no-store' });
                     const status = await response.json();
-                    nxTetherRunning = response.ok && status.nxTetherRunning === true;
-                    $('#nxtether_status')
-                        .toggleClass('bg-success', nxTetherRunning)
-                        .toggleClass('bg-danger', !nxTetherRunning)
-                        .text(nxTetherRunning ? 'Terdeteksi' : 'Tidak terdeteksi');
+                    digicamRunning = response.ok && status.digicamRunning === true;
+                    $('#digicam_status')
+                        .toggleClass('bg-success', digicamRunning)
+                        .toggleClass('bg-danger', !digicamRunning)
+                        .text(digicamRunning ? 'Terdeteksi' : 'Tidak terdeteksi');
                 } catch (_) {
-                    nxTetherRunning = false;
-                    $('#nxtether_status').removeClass('bg-success').addClass('bg-danger').text('Pendamping tidak aktif');
+                    digicamRunning = false;
+                    $('#digicam_status').removeClass('bg-success').addClass('bg-danger').text('Pendamping tidak aktif');
                 }
-                scanNxtetherPhotos();
+                scanDigicamPhotos();
             }
 
             async function ensureDirectoryPermission(handle) {
-                let permission = await handle.queryPermission({ mode: 'readwrite' });
-                if (permission !== 'granted') permission = await handle.requestPermission({ mode: 'readwrite' });
-                return permission === 'granted';
+                return await handle.queryPermission({ mode: 'readwrite' }) === 'granted';
             }
 
             function safeFolderName(value, fallback = '-') {
@@ -348,16 +414,22 @@
                 }
             }
 
-            async function scanNxtetherPhotos() {
-                if (folderScanBusy || !nxTetherRunning || !sourceDirectoryHandle || !destinationDirectoryHandle) return;
+            async function scanDigicamPhotos() {
+                if (folderScanBusy || !digicamRunning || !sourceDirectoryHandle || !destinationDirectoryHandle) return;
                 const activeQueue = (boardData || []).flatMap((studio) => studio.items || [])
                     .find((item) => item.start_at && !item.end_at && item.no_ko && item.no_ko !== '-');
-                if (!activeQueue) return;
+                if (!activeQueue) {
+                    $('#digicam_copy_info').text('Mulai sesi foto untuk menyalin hasil Digicam.');
+                    return;
+                }
                 folderScanBusy = true;
                 try {
                     const sourceAllowed = await ensureDirectoryPermission(sourceDirectoryHandle);
                     const destinationAllowed = await ensureDirectoryPermission(destinationDirectoryHandle);
-                    if (!sourceAllowed || !destinationAllowed) return;
+                    if (!sourceAllowed || !destinationAllowed) {
+                        $('#digicam_copy_info').text('Izin baca dan tulis folder belum diberikan.');
+                        return;
+                    }
                     const koHandle = await destinationKoFolder(activeQueue);
                     const koPart = safeFolderName(activeQueue.no_ko, 'KO');
                     const photographerPart = safeFolderName(activeQueue.photographer_name, 'Fotografer');
@@ -368,8 +440,9 @@
                         if (entry.kind !== 'file') continue;
                         const ext = name.includes('.') ? name.slice(name.lastIndexOf('.')).toLowerCase() : '';
                         if (!extensions.has(ext)) continue;
-                        if (sourceBaselineNames.has(name)) continue;
                         const file = await entry.getFile();
+                        const signature = `${file.size}:${file.lastModified}`;
+                        if (sourceBaselineFiles.get(name) === signature) continue;
                         const key = `${name}:${file.size}:${file.lastModified}`;
                         if (processedPhotoKeys.has(key)) continue;
                         await new Promise((resolve) => setTimeout(resolve, 800));
@@ -380,12 +453,13 @@
                         const writable = await targetHandle.createWritable();
                         await writable.write(await stableFile.arrayBuffer());
                         await writable.close();
-                        await entry.remove();
                         processedPhotoKeys.add(key);
-                        sourceBaselineNames.add(name);
+                        sourceBaselineFiles.set(name, signature);
+                        $('#digicam_copy_info').text(`Tersalin: ${name} → ${targetName}`);
                     }
                 } catch (error) {
-                    console.warn('Pemantauan foto NX Tether:', error);
+                    console.warn('Pemantauan foto Digicam:', error);
+                    $('#digicam_copy_info').text(`Gagal menyalin foto: ${error?.message || 'periksa izin folder'}`);
                 } finally {
                     folderScanBusy = false;
                 }
@@ -815,9 +889,10 @@
                 }
                 updateVisibleTimers();
             }, 1000);
-            refreshNxtetherStatus();
+            refreshDigicamStatus();
+            restorePhotoFolderState();
             setInterval(() => {
-                if (!document.hidden) refreshNxtetherStatus();
+                if (!document.hidden) refreshDigicamStatus();
             }, 3000);
 
             $('#studio_board').on('click', '.btn-call', function () {

@@ -13,9 +13,9 @@
 /.zed
 /auth.json
 /node_modules
-/tools/NxTetherBridge/obj/
-/tools/NxTetherBridge/bin/
-/tools/NxTetherBridge/publish/
+/tools/DigicamBridge/obj/
+/tools/DigicamBridge/bin/
+/tools/DigicamBridge/publish/
 /.dotnet-home/
 /public/build
 /public/hot

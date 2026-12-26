@@ -1,22 +1,28 @@
-# NX Tether Bridge
+# Digicam Bridge
 
-Bridge Windows lokal yang melaporkan apakah proses NX Tether berjalan. Halaman
+Bridge Windows lokal yang melaporkan apakah proses Digicam berjalan. Halaman
 Antrian Studio memakai status ini sebelum membaca/memindahkan foto dari folder
 yang dipilih melalui Chrome atau Edge.
 
-## Menjalankan
+## Build dan menjalankan
 
-Jalankan `out/NxTetherBridge.exe` dan biarkan jendela tetap terbuka. Bridge
+Build bridge dengan .NET 10 SDK:
+
+```powershell
+dotnet publish .\tools\DigicamBridge\DigicamBridge.csproj -c Release -o .\tools\DigicamBridge\out
+```
+
+Jalankan `out/DigicamBridge.exe` dan biarkan jendela tetap terbuka. Bridge
 mendengarkan hanya pada `127.0.0.1:18765`; cek status tersedia di `/status`.
-Build ini memerlukan .NET 10 Desktop Runtime pada komputer studio. Distribusikan
+Build ini memerlukan .NET 10 atau .NET 11 Runtime pada komputer studio. Distribusikan
 seluruh isi folder `out`, bukan hanya file `.exe`.
 
 ## Alur di halaman Studio
 
 1. Jalankan bridge.
 2. Buka halaman Antrian Studio menggunakan Chrome atau Edge.
-3. Pilih folder tujuan NX Tether sebagai sumber dan folder keluaran sebagai tujuan.
-4. Mulai sesi foto. Saat NX Tether terdeteksi, foto baru yang selesai ditulis
+3. Pilih folder tujuan Digicam sebagai sumber dan folder keluaran sebagai tujuan.
+4. Mulai sesi foto. Saat Digicam terdeteksi, foto baru yang selesai ditulis
    dipindahkan ke struktur `Tahun/Bulan/Tanggal/No KO Nama Customer (Fotografer - Studio)`
    di dalam folder tujuan yang dipilih. Contohnya `2026/11. NOVEMBER/02-11-2026/`
    lalu folder KO dengan nama customer, fotografer, dan studio.
