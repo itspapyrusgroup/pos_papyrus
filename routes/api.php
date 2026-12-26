@@ -13,5 +13,6 @@ Route::middleware(['sync.ip', 'throttle:sync-api'])->group(function () {
 // API baca-saja untuk aplikasi eksternal (token per aplikasi: php artisan api:klien buat "Nama").
 Route::prefix('v1')->middleware(['api.klien', 'throttle:api-klien'])->group(function () {
     Route::get('/penjualan', [\App\Http\Controllers\Api\V1\PenjualanController::class, 'index'])->name('api.v1.penjualan.index');
+    Route::get('/penjualan/ko/{nomorKo}', [\App\Http\Controllers\Api\V1\PenjualanController::class, 'showKo'])->name('api.v1.penjualan.ko');
     Route::get('/penjualan/{nomorSo}', [\App\Http\Controllers\Api\V1\PenjualanController::class, 'show'])->name('api.v1.penjualan.show');
 });

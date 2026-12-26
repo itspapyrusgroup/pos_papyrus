@@ -21,14 +21,17 @@ class PenjualanController extends Controller
             'status_pembayaran' => ['nullable', Rule::in(['DRAFT', 'PARTIALLY_PAID', 'PAID', 'CANCELLED'])],
             'updated_since' => ['nullable', 'date'],
             'termasuk_void' => ['nullable', 'boolean'],
+            'no_ko' => ['nullable', 'string', 'max:30'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:200'],
         ]);
+        $noKo = trim((string) ($data['no_ko'] ?? ''));
 
         $q = $this->kueri($request)
             ->when($data['dari'] ?? null, fn ($q, $v) => $q->where('created_at', '>=', $v . ' 00:00:00'))
             ->when($data['sampai'] ?? null, fn ($q, $v) => $q->where('created_at', '<=', $v . ' 23:59:59'))
             ->when($data['cabang_id'] ?? null, fn ($q, $v) => $q->where('cabang_id', $v))
             ->when($data['status_pembayaran'] ?? null, fn ($q, $v) => $q->where('status_pembayaran', $v))
+            ->when($noKo !== '', fn ($q) => $q->whereHas('kantongOrder', fn ($k) => $k->where('nomor_ko', $noKo)))
             ->when($data['updated_since'] ?? null, fn ($q, $v) => $q->where('updated_at', '>=', $v))
             ->when(!$request->boolean('termasuk_void'), fn ($q) => $q->whereNull('voided_at'))
             ->orderBy('updated_at')->orderBy('id');
@@ -50,6 +53,18 @@ class PenjualanController extends Controller
         return response()->json(['data' => $this->bentuk($p)]);
     }
 
+    public function showKo(Request $request, string $nomorKo): JsonResponse
+    {
+        $nomorKo = trim($nomorKo);
+        $p = $this->kueri($request)
+            ->whereHas('kantongOrder', fn ($k) => $k->where('nomor_ko', $nomorKo))
+            ->latest('id')
+            ->first();
+        abort_unless($p, 404, 'Transaksi dengan No. KO tersebut tidak ditemukan.');
+
+        return response()->json(['data' => $this->bentuk($p)]);
+    }
+
     private function kueri(Request $request)
     {
         /** @var ApiKlien $klien */
@@ -57,7 +72,7 @@ class PenjualanController extends Controller
         $cabang = $klien->cabangDiizinkan();
 
         return PesananPenjualan::query()
-            ->with(['cabang:id,kode,nama', 'pelanggan:id,nama,no_hp', 'items.produk:id,kode,nama', 'items.paket:id,kode,nama', 'pembayaran.metodePembayaran:id,kode,nama'])
+            ->with(['cabang:id,kode,nama', 'pelanggan:id,nama,no_hp', 'kantongOrder:id,pesanan_penjualan_id,nomor_ko', 'items.produk:id,kode,nama', 'items.paket:id,kode,nama', 'pembayaran.metodePembayaran:id,kode,nama'])
             ->when($cabang !== null, fn ($q) => $q->whereIn('cabang_id', $cabang));
     }
 
@@ -65,6 +80,7 @@ class PenjualanController extends Controller
     {
         return [
             'nomor_so' => $p->nomor_so,
+            'nomor_ko' => $p->kantongOrder?->nomor_ko,
             'tanggal' => $p->created_at?->toIso8601String(),
             'diubah_pada' => $p->updated_at?->toIso8601String(),
             'cabang' => $p->cabang ? ['id' => $p->cabang->id, 'kode' => $p->cabang->kode, 'nama' => $p->cabang->nama] : null,

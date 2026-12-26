@@ -36,10 +36,20 @@ class ApiV1PenjualanTest extends TestCase
         ]);
     }
 
+    private function ko(int $soId, int $cabang, string $nomor): int
+    {
+        return DB::table('kantong_order')->insertGetId([
+            'nomor_ko' => $nomor, 'pesanan_penjualan_id' => $soId, 'cabang_id' => $cabang,
+            'status' => 'CREATED', 'created_at' => now(), 'updated_at' => now(),
+        ]);
+    }
+
     public function test_token_wajib_dan_dibatasi_cabang(): void
     {
         $a = $this->so($this->cabangA, 'SO-API-A1', 100000);
-        $this->so($this->cabangB, 'SO-API-B1', 200000);
+        $this->ko($a, $this->cabangA, 'KO-API-A1');
+        $b = $this->so($this->cabangB, 'SO-API-B1', 200000);
+        $this->ko($b, $this->cabangB, 'KO-API-B1');
         $this->so($this->cabangA, 'SO-API-A2', 50000, now()->toDateTimeString());
 
         $this->getJson('/api/v1/penjualan')->assertUnauthorized();
@@ -55,8 +65,19 @@ class ApiV1PenjualanTest extends TestCase
         $this->assertNotContains('SO-API-A2', $nomor);   // void disembunyikan secara default
 
         $this->getJson('/api/v1/penjualan?termasuk_void=1', $h)->assertOk()->assertJsonFragment(['nomor_so' => 'SO-API-A2', 'void' => true]);
-        $this->getJson('/api/v1/penjualan/SO-API-A1', $h)->assertOk()->assertJsonPath('data.total', 100000)->assertJsonPath('data.cabang.id', $this->cabangA);
+        $this->getJson('/api/v1/penjualan/SO-API-A1', $h)->assertOk()
+            ->assertJsonPath('data.total', 100000)->assertJsonPath('data.cabang.id', $this->cabangA)
+            ->assertJsonPath('data.nomor_ko', 'KO-API-A1');
         $this->getJson('/api/v1/penjualan/SO-API-B1', $h)->assertNotFound();
+
+        // Filter dan endpoint berdasarkan No. KO, tetap dibatasi cabang token.
+        $this->getJson('/api/v1/penjualan?no_ko=KO-API-A1', $h)->assertOk()
+            ->assertJsonCount(1, 'data')->assertJsonPath('data.0.nomor_ko', 'KO-API-A1')->assertJsonPath('data.0.nomor_so', 'SO-API-A1');
+        $this->getJson('/api/v1/penjualan?no_ko=KO-API-B1', $h)->assertOk()->assertJsonCount(0, 'data');
+        $this->getJson('/api/v1/penjualan/ko/KO-API-A1', $h)->assertOk()
+            ->assertJsonPath('data.nomor_ko', 'KO-API-A1')->assertJsonPath('data.nomor_so', 'SO-API-A1');
+        $this->getJson('/api/v1/penjualan/ko/KO-API-B1', $h)->assertNotFound();
+        $this->getJson('/api/v1/penjualan/ko/KO-TIDAK-ADA', $h)->assertNotFound();
         $this->getJson('/api/v1/penjualan?dari=bukan-tanggal', $h)->assertStatus(422);
 
         // Hanya baca: metode tulis tidak ada.

@@ -163,8 +163,9 @@ Migrasi: `2026_12_13_000001_create_procurement_budget_table`, `2026_12_13_000002
 Terpisah dari modul Purchasing (tidak ada endpoint pengadaan). Autentikasi token Bearer per aplikasi (tabel `api_klien`, hanya hash sha256 yang disimpan), dibatasi cabang, rate limit `API_KLIEN_RATE_LIMIT` (default 120/menit/token).
 
 - Kelola token: `php artisan api:klien buat "Nama" --cabang=1 --cabang=2 [--hari=90]`, `api:klien daftar`, `api:klien cabut <id>`, `api:klien aktifkan <id>`. Token tampil sekali saat dibuat.
-- `GET /api/v1/penjualan` — filter `dari`, `sampai` (Y-m-d), `cabang_id`, `status_pembayaran`, `updated_since`, `termasuk_void=1`, `per_page` (maks 200), `page`. Urut `updated_at` naik, cocok untuk tarik berkala.
-- `GET /api/v1/penjualan/{nomor_so}` — satu transaksi dengan item dan pembayaran.
+- `GET /api/v1/penjualan` — filter `dari`, `sampai` (Y-m-d), `cabang_id`, `status_pembayaran`, `updated_since`, `no_ko`, `termasuk_void=1`, `per_page` (maks 200), `page`. Urut `updated_at` naik, cocok untuk tarik berkala. Response menyertakan `nomor_ko`.
+- `GET /api/v1/penjualan/{nomor_so}` — satu transaksi dengan item dan pembayaran (termasuk `nomor_ko`).
+- `GET /api/v1/penjualan/ko/{nomor_ko}` — satu transaksi berdasarkan No. KO.
 - Header: `Authorization: Bearer <token>`. Data dilayani dari database node tempat API berjalan; untuk data seluruh cabang jalankan di `cloud_center`.
 
 **Kelola token lewat web:** menu Konfigurasi → API Aplikasi Eksternal (izin `konfigurasi.api_klien.manage`; otomatis dimiliki Super Admin, role lain diberi lewat Role Karyawan). Tambah/ubah/nonaktifkan/hapus aplikasi, batasi cabang, set kedaluwarsa, dan ganti token. Token hanya tampil sekali. Menu Konfigurasi hanya tersedia di node `cloud_center`. Perintah `php artisan api:klien` tetap bisa dipakai.
